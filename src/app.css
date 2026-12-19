@@ -11,6 +11,8 @@
   --muted: #85858b;
   /* meaning */
   --accent: #ff7a1a;       /* one accent: what needs you, and the main action */
+  --accent-hover: #ff9140;
+  --accent-ink: #1a0c03;   /* text on it. accent.js replaces these three with the user's choice */
   --work: #e6e3df;
   --need: var(--accent);
   --mid: #d9c36a;
@@ -56,8 +58,8 @@ button, input, select { font: inherit; color: inherit; }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
 .btn.ghost:hover { color: var(--text); background: var(--raised); }
-.btn.primary { background: var(--accent); color: #1c0f05; border-color: transparent; }
-.btn.primary:hover { background: #ff9140; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.btn.primary:hover { background: var(--accent-hover); }
 .btn.danger:hover { border-color: rgba(229, 72, 77, 0.5); color: #ff8a8d; }
 
 /* ---------- top bar ---------- */
@@ -70,7 +72,9 @@ button, input, select { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; }
-.mark { width: 20px; height: 20px; }
+.mark { position: relative; width: 20px; height: 20px; }
+.mark img { display: block; width: 100%; height: 100%; }
+.mark::after { content: ""; position: absolute; left: 66%; top: 10%; width: 24%; height: 24%; border-radius: 50%; background: var(--accent); }
 .summary { color: var(--text-2); font-size: 13px; }
 .summary b { font-weight: 500; color: var(--text); }
 .summary .need { color: var(--need); }
@@ -128,6 +132,10 @@ button, input, select { font: inherit; color: inherit; }
 .subs { position: relative; margin: 0 0 0 16px; padding-left: 8px; border-left: 1px solid var(--line-strong); }
 .node.a { padding: 6px 12px; gap: 10px; }
 .node.a .dot { width: 6px; height: 6px; margin-top: 7px; }
+.node.a.l2 { margin-left: 16px; }
+.node.a.l3 { margin-left: 32px; }
+.node.a.l4 { margin-left: 48px; }
+.node.a.l5 { margin-left: 64px; }
 .a-type { font-weight: 500; flex: none; }
 .a-desc { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .a-pct { margin-left: auto; flex: none; font-size: 12px; color: var(--muted); }
@@ -208,11 +216,24 @@ button, input, select { font: inherit; color: inherit; }
 .chart-head .num { margin-left: auto; font-size: 12px; color: var(--muted); }
 .cols { display: flex; gap: 4px; }
 .col { flex: 1; min-width: 0; }
-.col .plot { height: 180px; display: flex; align-items: flex-end; border-bottom: 1px solid var(--line-strong); }
-.col .plot i { display: block; width: 100%; height: 0; border-radius: 3px 3px 0 0; background: #48484c; }
+.col .plot { height: 200px; padding-top: 20px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid var(--line-strong); }
+.col .plot b { font: 12px/16px var(--mono); margin-bottom: 4px; color: var(--text-2); white-space: nowrap; }
+.col.today .plot b, .col:hover .plot b { color: var(--text); }
+.col .plot i { flex: none; display: block; width: 100%; height: 0; border-radius: 3px 3px 0 0; background: #48484c; }
 .col:hover .plot i { background: #5c5c61; }
 .col.today .plot i { background: var(--accent); }
 .col .lb { display: flex; justify-content: flex-end; height: 16px; margin-top: 8px; font: 11px/16px var(--mono); color: var(--muted); white-space: nowrap; }
+/* stays readable where it reaches over a neighbor */
+.col .plot b { position: relative; text-shadow: 0 0 2px var(--card), 0 0 4px var(--card); }
+/* a month: small numbers over every bar, or only today, the peak and the bar under the mouse */
+.chart { container-type: inline-size; }
+.many .plot b { font-size: 10px; letter-spacing: -0.02em; }
+@container (max-width: 740px) {
+  .many .plot b { visibility: hidden; font-size: 12px; letter-spacing: 0; }
+  .many .key .plot b, .many .col:hover .plot b { visibility: visible; }
+  .many:hover .col:not(:hover) .plot b { visibility: hidden; }
+  .many .today .plot b { align-self: flex-end; }
+}
 .list-rows { list-style: none; }
 .list-rows li { display: grid; grid-template-columns: minmax(0, 1fr) 64px 64px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
 .list-rows li:first-child { border-top: 0; }
@@ -225,7 +246,7 @@ button, input, select { font: inherit; color: inherit; }
 .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 32px; }
 
 /* flash when opened from the floating window */
-.node.flash { border-color: rgba(255, 122, 26, 0.5); }
+.node.flash { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 
 /* ---------- settings drawer ---------- */
 #drawer {
@@ -251,6 +272,14 @@ button, input, select { font: inherit; color: inherit; }
 }
 #settings-form input:focus-visible, #settings-form select:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+#accent { display: flex; align-items: center; gap: 12px; position: relative; }
+#settings-form #accent label { flex-direction: row; align-items: center; gap: 8px; margin: 0; color: var(--text); cursor: pointer; }
+#accent input[type=radio] { position: absolute; opacity: 0; pointer-events: none; }
+.sw { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line-strong); }
+#accent input:checked + .sw { outline: 2px solid var(--text); outline-offset: 2px; }
+#accent input:focus-visible + .sw { outline: 2px solid var(--text-2); outline-offset: 4px; }
+/* only its pop-up is used, which opens where this sits */
+#accent-pick { position: absolute; right: 88px; bottom: 0; width: 24px; height: 24px; opacity: 0; pointer-events: none; }
 .source { margin-top: auto; color: var(--muted); font-size: 12px; word-break: break-all; }
 .source span { font-family: var(--mono); }
 

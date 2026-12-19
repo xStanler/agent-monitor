@@ -19,8 +19,8 @@ html { color-scheme: dark; }
 .ans-b:hover, .ans-opt:hover { background: #2e2e31; }
 .ans-b:active, .ans-opt:active { transform: scale(0.98); }
 .ans-b:disabled { opacity: 0.6; cursor: default; }
-.ans-b.primary { background: var(--accent); color: #1c0f05; border-color: transparent; }
-.ans-b.primary:hover { background: #ff9140; }
+.ans-b.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.ans-b.primary:hover { background: var(--accent-hover); }
 .ans-b.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
 .ans-b.ghost:hover { color: var(--text); }
 .ans-opt.on { border-color: var(--accent); }

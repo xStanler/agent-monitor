@@ -83,7 +83,9 @@ class Transcript {
     this.lastTs = 0;
     this.mtime = 0;
     this.ended = false;       // last assistant message ended its turn (subagent finished)
-    this.doneToolUses = new Set(); // Agent tool_use ids whose background task completed
+    this.doneToolUses = new Map(); // Agent tool_use id -> when its background task completed
+    this.wokenTs = 0;         // a subagent that had finished was given more work at this time
+    this.rounds = 1;          // how many times it was given work
     this.events = [];         // recent activity for the detail view (bounded)
     this.lastText = '';       // end of Claude's latest message, to spot a closing question
     this.firstPrompt = '';    // the task a subagent was given
@@ -124,7 +126,10 @@ class Transcript {
     for (const line of lines) {
       if (line.includes('<tool-use-id>')) {
         // Background subagent completion notices arrive in the parent transcript.
-        for (const m of line.matchAll(TASK_DONE_RE)) this.doneToolUses.add(m[1]);
+        // A notice is repeated when it is delivered, maybe after the agent was woken again: only the first copy has the right time.
+        const first = line.includes('"operation":"enqueue"');
+        const at = Date.parse(/"timestamp":"([^"]+)"/.exec(line)?.[1]) || 0;
+        for (const m of line.matchAll(TASK_DONE_RE)) if (first || !this.doneToolUses.has(m[1])) this.doneToolUses.set(m[1], at);
       }
       if (!line.includes('"assistant"') && !line.includes('"user"')) continue;
       let d;
@@ -167,6 +172,10 @@ class Transcript {
       }
       if (m.stop_reason) this.ended = m.stop_reason === 'end_turn' || m.stop_reason === 'stop_sequence';
     } else if (d.type === 'user') {
+      if (d.origin?.kind && this.ended) {          // its parent sent it on, or one of its own subagents reported back
+        this.wokenTs = ts;
+        if (d.origin.kind !== 'task-notification') this.rounds++;
+      }
       this.ended = false;
       const c = m.content;
       const notePrompt = (text) => {
@@ -287,7 +296,7 @@ class Collector {
     try { st = await fsp.stat(metaFile); } catch { return {}; }
     const cached = this.metaCache.get(metaFile);
     if (cached && cached.mtime === st.mtimeMs) return cached.data;
-    const data = (await readJson(metaFile)) || {};
+    const data = { ...(await readJson(metaFile)), mtime: st.mtimeMs };
     this.metaCache.set(metaFile, { mtime: st.mtimeMs, data });
     return data;
   }
@@ -358,30 +367,41 @@ class Collector {
       const t = this.transcripts.get(this.mainFiles.get(s.sessionId));
       const tokens = t ? { ...t.tokens } : zero();
       const subagents = [];
-      for (const { file, agentId } of this.subFiles.get(s.sessionId) || []) {
+      const files = this.subFiles.get(s.sessionId) || [];
+      for (const { file, agentId } of files) {
         const st = this.transcripts.get(file);
         if (!st) continue;
         addUsage(tokens, st.tokens);
         const meta = await this.readMeta(file);
-        const notified = t && meta.toolUseId && t.doneToolUses.has(meta.toolUseId);
-        const running = !meta.finished && !notified && !st.ended && now - st.mtime < SUBAGENT_STALE_MS;
+        // Its completion notice goes to whoever started it: the session, or another subagent.
+        const starter = meta.parentAgentId ? this.transcripts.get(files.find((x) => x.agentId === meta.parentAgentId)?.file) : t;
+        const notifiedTs = (meta.toolUseId && starter?.doneToolUses.get(meta.toolUseId)) ?? -1;
+        // Finished counts only until it is woken again, as happens in a loop.
+        const finished = (meta.finished && meta.mtime >= st.wokenTs) || (notifiedTs >= 0 && notifiedTs >= st.wokenTs);
+        const running = !finished && !st.ended && now - st.mtime < SUBAGENT_STALE_MS;
         const lastTs = Math.max(st.lastTs, st.mtime);
-        if (!running && now - lastTs > RECENT_SUBAGENT_MS) continue;
         const pend = [...st.pending.values()].sort((a, b) => b.ts - a.ts)[0];
         subagents.push({
           id: agentId,
+          parentId: meta.parentAgentId || null,
+          finished,
+          rounds: st.rounds,
+          waitsFor: 0,
           type: meta.agentType || 'subagent',
           description: meta.description || '',
           model: st.model || meta.model || null,
           background: meta.requestShape === 'background',
           running,
-          activity: running && pend ? { name: pend.name, detail: pend.detail } : null,
-          pendingTs: running && pend ? pend.ts : 0,
+          activity: pend ? { name: pend.name, detail: pend.detail } : null,
+          pendingTs: pend ? pend.ts : 0,
           context: this.contextOf(st, settings),
           tokens: { ...st.tokens, total: total(st.tokens) },
           lastTs,
         });
       }
+      waitForChildren(subagents);
+      for (const a of subagents) if (!a.running) { a.activity = null; a.pendingTs = 0; }
+      for (let i = subagents.length; i--;) if (!subagents[i].running && now - subagents[i].lastTs > RECENT_SUBAGENT_MS) subagents.splice(i, 1);
       subagents.sort((a, b) => (b.running - a.running) || (b.lastTs - a.lastTs));
       const runningSubs = subagents.filter((x) => x.running);
 
@@ -400,7 +420,7 @@ class Collector {
         context: this.contextOf(t, settings),
         tokens: { ...tokens, total: total(tokens) },
         lastTs: Math.max(t?.lastTs || 0, s.updatedAt || 0),
-        subagents: subagents.map(({ pendingTs, ...rest }) => rest),
+        subagents: subagents.map(({ pendingTs, finished, ...rest }) => rest),
       });
     }
 
@@ -432,6 +452,24 @@ class Collector {
   }
 }
 
+
+// A subagent with running subagents of its own writes nothing until they report back, and its turn may
+// have ended. It is still at work unless it has really finished.
+function waitForChildren(subs) {
+  const byId = new Map(subs.map((a) => [a.id, a]));
+  for (let changed = true; changed;) {          // each pass can only turn more of them to running, so this ends
+    changed = false;
+    for (const a of subs) {
+      const p = a.running && byId.get(a.parentId);
+      if (p && !p.running && !p.finished) { p.running = true; changed = true; }
+    }
+  }
+  for (const a of subs) {
+    if (!a.running || (a.activity && a.activity.name !== 'Agent' && a.activity.name !== 'Task')) continue;
+    a.waitsFor = subs.filter((x) => x.running && x.parentId === a.id).length;
+    if (a.waitsFor) { a.activity = null; a.pendingTs = 0; }
+  }
+}
 
 // What a session is doing right now, in words. Permission prompts raised by a subagent
 // put the parent session into "waiting", so pending tool calls of running subagents count too.

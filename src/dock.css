@@ -7,6 +7,8 @@
   --text-2: #a1a1a6;
   --muted: #85858b;
   --accent: #ff7a1a;       /* one accent: what needs you, and the main action */
+  --accent-hover: #ff9140;
+  --accent-ink: #1a0c03;   /* text on it. accent.js replaces these three with the user's choice */
   --work: #e6e3df;
   --need: var(--accent);
   --mid: #d9c36a;
@@ -99,7 +101,12 @@ header .counts .need { color: var(--need); font-family: inherit; }
 /* running subagents */
 .subs { list-style: none; margin: 4px 0 0 19px; padding-left: 8px; border-left: 1px solid var(--line-strong); }
 .sub { padding: 4px 0 4px 4px; }
+.sub.l2 { margin-left: 12px; }
+.sub.l3 { margin-left: 24px; }
+.sub.l4 { margin-left: 36px; }
+.sub.l5 { margin-left: 48px; }
 .sub .stype { font-weight: 500; white-space: nowrap; flex: none; }
+.sub .stype.task { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sub .sdesc { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sub .sact { margin: 2px 0 0 14px; color: var(--text-2); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sub .sact .detail { color: var(--text); }

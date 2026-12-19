@@ -18,6 +18,7 @@ const { sendInput } = require('./send-input');
 const { History } = require('./history');
 const { BurnMeter } = require('./burn');
 const { createNotifier, NOTIFY_DEFAULTS } = require('./notify');
+const { resolve: resolveAccent } = require('./accent');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.setAppUserModelId('AgentMonitor'); // matches the Start menu shortcut, which Windows needs to show notifications
@@ -37,6 +38,7 @@ const DEFAULTS = {
   ...NOTIFY_DEFAULTS,
   terminal: '',            // for new sessions on macOS and Linux; '' picks the preferred one
   otherAgents: '',         // commands of agents the app doesn't know, separated by commas
+  accent: 'orange',        // a name from accent.js or a color like '#4cc38a'
   openAtLogin: true,       // start with Windows, with only the floating window and tray icon
   approvalsEnabled: true,  // answer permission prompts from this app
   approvalWaitSeconds: 90, // how long a permission prompt waits for an answer here before going back to the terminal
@@ -360,6 +362,23 @@ function setTyping(on) {
 // ---------- tray ----------
 const asset = (n) => path.join(__dirname, '..', 'assets', n);
 const makeIcon = (alert) => nativeImage.createFromPath(asset(alert ? 'tray-alert.png' : 'tray.png'));   // drawn by tools/make-icons.js
+// The same icon with its orange dot in the user's accent color. The rest of it is grey.
+function tinted(icon) {
+  const [r, g, b] = resolveAccent(settings.accent).accent;
+  const out = nativeImage.createEmpty();
+  for (const scaleFactor of icon.getScaleFactors()) {
+    const { width, height } = icon.getSize(scaleFactor);
+    const px = icon.toBitmap({ scaleFactor });      // BGRA, colors already multiplied by alpha
+    const w = Math.round(width * (px.length / 4 === width * height ? 1 : scaleFactor)), h = px.length / 4 / w;
+    for (let i = 0; i < px.length; i += 4) {
+      if (Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]) < 24) continue;
+      const a = px[i + 3] / 255;
+      px[i] = b * a; px[i + 1] = g * a; px[i + 2] = r * a;
+    }
+    out.addRepresentation({ scaleFactor, width: w, height: h, buffer: nativeImage.createFromBitmap(px, { width: w, height: h }).toPNG() });
+  }
+  return out;
+}
 const icons = {};
 function updateTray() {
   if (!tray || !lastState) return;
@@ -436,6 +455,7 @@ function applySettings(patch) {
   saveSettings();
   if (settings.shortcut + settings.mainShortcut !== prevKeys) registerShortcut();
   if ('openAtLogin' in patch) applyOpenAtLogin();
+  if ('accent' in patch && tray) { icons.alert = tinted(makeIcon(true)); updateTray(); }
   if ('otherAgents' in patch && others) others.restart();
   // The hook itself is cut off at 120 s (settings.json), so stay below that.
   settings.approvalWaitSeconds = Math.max(5, Math.min(110, Number(settings.approvalWaitSeconds) || DEFAULTS.approvalWaitSeconds));
@@ -508,7 +528,7 @@ app.on('second-instance', () => showMain());
 app.whenReady().then(() => {
   loadSettings();
   icons.normal = makeIcon(false);
-  icons.alert = makeIcon(true);
+  icons.alert = tinted(makeIcon(true));
   createMainWindow();
   createDockWindow();
   tray = new Tray(icons.normal);

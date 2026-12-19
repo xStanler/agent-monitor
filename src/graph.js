@@ -1,14 +1,15 @@
 'use strict';
-// Live graph of the agents working right now: sessions on the left, their running subagents on the right.
+// Live graph of the agents working right now: sessions on the left, then their running subagents, then the subagents of those.
 // Nodes and edges are kept by id and patched in place, so hover, focus and clicks survive the updates.
 (() => {
-  const { model, ctxLevel } = window.UI;
+  const { model, ctxLevel, subTree, doing } = window.UI;
   const NEEDS = new Set(['permission', 'question', 'input']);
-  const MAX_H = 420;
+  const MAX_H = 560;
   const SESSION_H = 72;            // three rows
   const SUB_H = 52;                // two rows; three (SESSION_H) when the column is narrow
   const SUB_GAP = 8;
   const GROUP_GAP = 20;
+  const MIN_COL = 160;             // narrower columns scroll sideways instead
   const FADE_MS = 200;
   const SVG = 'http://www.w3.org/2000/svg';
 
@@ -50,13 +51,14 @@
     return { name: s.name, desc: '', dot: needs ? 'needs' : st.kind === 'working' ? 'working' : 'idle', needs, tool, rest, full: st.label + (st.detail ? ': ' + st.detail : '') };
   }
   function subView(a, needs) {
-    const act = a.activity;
-    const doing = act ? act.name + (act.detail ? ': ' + act.detail : '') : 'Thinking';
+    const [what, detail] = doing(a);
+    const line = what + (detail ? ': ' + detail : '');
     return {
       name: a.type, desc: a.description || '', dot: needs ? 'needs' : 'working', needs,
-      tool: needs ? 'Needs you' : act ? act.name : 'Thinking',
-      rest: needs ? '· ' + doing : act?.detail || '',
-      full: (needs ? 'Needs you: ' : '') + doing,
+      tool: needs ? 'Needs you' : what,
+      rest: needs ? '· ' + line : detail,
+      full: (needs ? 'Needs you: ' : '') + line,
+      round: a.rounds > 1 ? 'Round ' + a.rounds : '',
     };
   }
 
@@ -101,7 +103,7 @@
       const rest = document.createTextNode('');
       act.append(rest);
       const meta = el('span', 'ag-meta', b);
-      const n = { el: b, dot, name, desc, tool, rest, meta, model: el('span', 'ag-model', meta), pct: el('span', 'ag-pct num', meta), placed: false };
+      const n = { el: b, dot, name, desc, tool, rest, meta, round: aid ? el('span', 'ag-round', b) : null, model: el('span', 'ag-model', meta), pct: el('span', 'ag-pct num', meta), placed: false };
       nodes.set(key, n);
       enter(b);
       return n;
@@ -110,8 +112,9 @@
     function paint(n, v, info, selected) {
       n.needs = v.needs;
       setText(n.name, v.name);
-      if (n.desc) setText(n.desc, v.desc);
+      if (n.desc) { setText(n.desc, v.desc); n.el.classList.toggle('told', !!v.desc); }
       setText(n.tool, v.tool);
+      if (n.round) { setText(n.round, v.round); n.el.classList.toggle('looped', !!v.round); }
       const rest = v.rest ? (v.tool ? ' ' : '') + v.rest : '';
       if (n.rest.data !== rest) n.rest.data = rest;
       const m = model(info.model);
@@ -126,7 +129,7 @@
       n.el.classList.toggle('needs', v.needs);
       n.el.classList.toggle('sel', selected);
       n.el.setAttribute('aria-pressed', String(selected));
-      const tip = [v.name, v.desc, v.full, [m, `context ${pct}%`].filter(Boolean).join(', ')].filter(Boolean).join('\n');
+      const tip = [v.name, v.desc, v.full, v.round && `${v.round}: it was given more work after finishing`, [m, `context ${pct}%`].filter(Boolean).join(', ')].filter(Boolean).join('\n');
       if (n.tip !== tip) { n.tip = tip; n.el.title = tip; }
     }
 
@@ -141,6 +144,7 @@
         for (const id of fresh) seen.set(keyOf(s.id, id), ++seq);
         subs.sort((a, b) => seen.get(keyOf(s.id, a.id)) - seen.get(keyOf(s.id, b.id)));
       }
+      for (const g of sessions) g.tree = subTree(g.subs, g.s.subagents);
       groups = sessions;
 
       const live = new Set();
@@ -154,10 +158,10 @@
         prev = n.el;
         return n;
       };
-      for (const { s, subs } of sessions) {
+      for (const { s, subs, tree } of sessions) {
         const asking = askingSubagent(s, subs);
         put(s.id, null, sessionView(s), s);
-        for (const a of subs) {
+        for (const { a } of tree) {
           const n = put(s.id, a.id, subView(a, a.id === asking), a);
           const key = keyOf(s.id, a.id);
           let e = edges.get(key);
@@ -184,46 +188,68 @@
       const w = root.offsetWidth || width;
       if (!w) return;                           // not on the page yet; the observer calls back
       width = w;
-      const gap = Math.round(clamp(w * 0.1, 28, 140));
-      const sessW = Math.round(Math.min((w - gap) * (w < 560 ? 0.46 : 0.4), 360));
-      const compact = w - sessW - gap >= 340;
+      // One column for the sessions and one for each level of subagents. Two columns share the width
+      // unevenly, more get equal widths, and when even those are too narrow the graph scrolls sideways.
+      const levels = Math.max(1, ...groups.map(({ tree }) => Math.max(0, ...tree.map((t) => t.depth))));
+      const gap = Math.round(clamp((w * 0.1) / Math.sqrt(levels), 28, 140));
+      const even = Math.max(MIN_COL, Math.floor((w - 16 - gap * levels) / (levels + 1)));
+      const sessW = levels === 1 ? Math.round(Math.min((w - gap) * (w < 560 ? 0.46 : 0.4), 360)) : even;
+      const compact = levels === 1 && w - sessW - gap >= 340;
       const subH = compact ? SUB_H : SESSION_H;
-      const sizes = groups.map(({ subs }) => Math.max(SESSION_H, subs.length * (subH + SUB_GAP) - SUB_GAP));
-      const total = sizes.reduce((a, b) => a + b, 0) + Math.max(0, groups.length - 1) * GROUP_GAP;
+
+      // Every node is as tall as all that hangs on it, and sits in the middle of that.
+      const roots = groups.map(({ s, tree }) => {
+        const root = { key: s.id, h: SESSION_H, kids: [], depth: 0 };
+        const at = new Map([[null, root]]);
+        for (const { a, depth, parent } of tree) {
+          const b = { key: keyOf(s.id, a.id), h: subH, kids: [], depth };
+          at.set(a.id, b);
+          at.get(parent).kids.push(b);
+        }
+        const measure = (b) => {
+          b.kidsH = b.kids.reduce((sum, k) => sum + measure(k) + SUB_GAP, -SUB_GAP);
+          return (b.size = Math.max(b.h, b.kidsH));
+        };
+        measure(root);
+        return root;
+      });
+      const total = roots.reduce((sum, r) => sum + r.size, 0) + Math.max(0, roots.length - 1) * GROUP_GAP;
+      const wide = levels === 1 ? w : even * (levels + 1) + gap * levels;
+      const side = wide > w ? 12 : 0;           // room for the scrollbar below
       const viewH = Math.min(total, MAX_H);
-      const inner = total > MAX_H ? w - 16 : w; // room for the scrollbar
-      const subX = sessW + gap;
+      const inner = levels === 1 && total > MAX_H ? w - 16 : wide;   // and for the one on the right
 
       root.classList.toggle('ag-still', still);
+      root.classList.toggle('ag-side', !!side);
       canvas.style.width = inner + 'px';
       canvas.style.height = total + 'px';
-      root.style.height = groups.length ? viewH + 'px' : '';
+      root.style.height = groups.length ? viewH + side + 'px' : '';
       const top = root.scrollTop;
+      const hidden = (y, h) => y + h <= top || y >= top + viewH;
 
-      let y = 0;
-      groups.forEach(({ s, subs }, i) => {
-        const size = sizes[i];
-        // A session stays beside the part of its group that is scrolled into view.
-        const mid = (Math.max(y, top) + Math.min(y + size, top + viewH)) / 2;
-        const sy = Math.round(clamp(mid - SESSION_H / 2, y, y + size - SESSION_H));
-        const sw = !subs.length && w < 560 ? inner : sessW;
-        place(nodes.get(s.id), 0, sy, sw, SESSION_H);
-        let ay = y + Math.round((size - (subs.length * (subH + SUB_GAP) - SUB_GAP)) / 2);
-        for (const a of subs) {
-          const key = keyOf(s.id, a.id);
-          const n = nodes.get(key);
-          n.el.classList.toggle('compact', compact);
-          place(n, subX, ay, inner - subX, subH);
-          const y1 = sy + SESSION_H / 2, y2 = ay + subH / 2, c = gap / 2;
-          const d = `path("M ${sessW} ${y1} C ${sessW + c} ${y1} ${subX - c} ${y2} ${subX} ${y2}")`;
-          const e = edges.get(key);
+      const put = (b, y, from) => {
+        const n = nodes.get(b.key);
+        const x = b.depth ? sessW + gap + (b.depth - 1) * (even + gap) : 0;
+        const bw = !b.depth ? (!b.kids.length && w < 560 ? inner : sessW) : levels === 1 ? inner - x : even;
+        // A node stays beside the part of its group that is scrolled into view.
+        const mid = (Math.max(y, top) + Math.min(y + b.size, top + viewH)) / 2;
+        const ny = Math.round(clamp(mid - b.h / 2, y, y + b.size - b.h));
+        if (b.depth) n.el.classList.toggle('compact', compact);
+        place(n, x, ny, bw, b.h);
+        const cy = ny + b.h / 2;
+        if (from) {
+          const c = gap / 2;
+          const d = `path("M ${from.x} ${from.y} C ${from.x + c} ${from.y} ${x - c} ${cy} ${x} ${cy}")`;
+          const e = edges.get(b.key);
           if (e.d !== d) { e.d = d; for (const p of e.paths) p.style.d = d; }
           // No flow towards nodes scrolled out of view: those edges overlap and read as stripes.
-          e.el.classList.toggle('away', ay + subH <= top || ay >= top + viewH);
-          ay += subH + SUB_GAP;
+          e.el.classList.toggle('away', hidden(ny, b.h));
         }
-        y += size + GROUP_GAP;
-      });
+        let ky = y + Math.round((b.size - b.kidsH) / 2);
+        for (const k of b.kids) { put(k, ky, { x: x + bw, y: cy }); ky += k.size + SUB_GAP; }
+      };
+      let y = 0;
+      for (const r of roots) { put(r, y, null); y += r.size + GROUP_GAP; }
     }
     function place(n, x, y, w, h) {
       const st = n.el.style;

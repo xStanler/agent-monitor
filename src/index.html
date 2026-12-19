@@ -10,7 +10,7 @@
 </head>
 <body>
   <header id="top">
-    <div class="brand"><img class="mark" src="../assets/mark.svg" alt="">Agent Monitor</div>
+    <div class="brand"><span class="mark"><img src="../assets/mark-ring.svg" alt=""></span>Agent Monitor</div>
     <div id="summary" class="summary"></div>
     <div id="limits" class="limits" hidden></div>
     <div id="today" class="today"></div>
@@ -71,6 +71,13 @@
         <label>Shortcut to open this window
           <input type="text" name="mainShortcut" spellcheck="false" placeholder="Control+Alt+M">
         </label>
+      </section>
+      <section>
+        <h3>Accent color</h3>
+        <div id="accent" role="radiogroup" aria-label="Accent color">
+          <label id="accent-custom" title="Custom"><input type="radio" name="accentChoice" value="custom" aria-label="Custom"><span id="accent-own" class="sw"></span>Custom</label>
+          <input id="accent-pick" type="color" value="#4cc38a" tabindex="-1" aria-label="Custom accent color">
+        </div>
       </section>
       <section>
         <h3>Floating window</h3>
@@ -135,6 +142,7 @@
     <p class="source">Reading from <span id="src-dir">~/.claude</span> and the list of running programs</p>
   </aside>
 
+  <script src="accent.js"></script>
   <script src="ui-common.js"></script>
   <script src="answer.js"></script>
   <script src="graph.js"></script>

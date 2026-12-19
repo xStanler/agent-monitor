@@ -1,5 +1,8 @@
 /* Live graph of working agents (graph.js). Everything is scoped under .ag */
 .ag { position: relative; width: 100%; overflow-x: hidden; overflow-y: auto; }
+/* many levels of subagents: scrolls sideways */
+.ag.ag-side { overflow-x: auto; }
+.ag::-webkit-scrollbar-corner { background: transparent; }
 .ag-canvas { position: relative; overflow: hidden; }
 .ag-empty { font-size: 13px; color: var(--text-2); }
 .ag-empty[hidden] { display: none; }
@@ -21,7 +24,7 @@
 }
 .ag-node:hover { background: #1f1f21; border-color: var(--line-strong); }
 .ag-node.sel { background: var(--raised); border-color: rgba(237, 237, 237, 0.28); }
-.ag-node:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ag-node:focus-visible { outline: 2px solid var(--need); outline-offset: -2px; }
 
 .ag-head, .ag-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ag-head { height: 20px; flex: none; }
@@ -36,11 +39,16 @@
 .ag-meta { flex: none; height: 16px; padding-left: 16px; font-size: 12px; line-height: 16px; color: var(--muted); }
 .ag-pct { flex: none; }
 
+/* woken again after finishing, as in a loop */
+.ag-round { position: absolute; right: 12px; top: 27px; font-size: 12px; line-height: 18px; color: var(--muted); }
+.ag-node.looped .ag-act { padding-right: 64px; }
+
 /* wide subagent node: two rows, model and context sit at the end of the first */
 .ag-node.compact .ag-meta { position: absolute; right: 12px; top: 9px; padding: 0; }
 .ag-node.compact .ag-head { padding-right: 112px; }
-/* narrow subagent node: no room for the description, it stays in the tooltip */
-.ag-node.sub:not(.compact) .ag-desc { display: none; }
+/* narrow subagent node: room for one of the two, and the task says more than the type */
+.ag-node.sub.told:not(.compact) .ag-name { display: none; }
+.ag-node.sub:not(.compact) .ag-desc { color: var(--text); font-weight: 500; }
 .ag-node.sub:not(.compact) .ag-name { max-width: none; }
 
 .ag .ag-enter { animation: ag-fade 180ms ease-out; }

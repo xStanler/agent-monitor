@@ -75,7 +75,7 @@ not show permission prompts yet. The agents under Others have not been run one b
 
 ### Floating window
 
-- Lists your agents and their running subagents. The ones that need you come first.
+- Lists your agents and their running subagents, each under the one that started it. The agents that need you come first.
 - A permission prompt shows the full command with **Allow**, **Deny** and **Terminal** (answer it there instead).
 - A question shows its options and a field for your own answer.
 - When Claude Code ends its turn with a question, you can write a reply. It is typed into its terminal, together with any
@@ -86,11 +86,17 @@ not show permission prompts yet. The agents under Others have not been run one b
 
 ### Main window
 
-- **Home**: today's usage, tokens per day, and all-time totals by project, model, session and tool. This counts Claude Code only.
-- **An agent**: what it is doing and its recent activity. For Claude Code also context, tokens and a live graph of its subagents.
+- **Home**: today's usage, a chart with the tokens used each day, and all-time totals by project, model, session and tool. This counts Claude Code only.
+- **An agent**: what it is doing and its recent activity. For Claude Code also context, tokens and a live graph of its subagents
+  and the subagents they start. One that is sent back to work after finishing, as in a loop, shows which round it is in.
 - **New session**: pick an agent and a folder, and it opens in your own terminal. Claude Code, Codex, Gemini CLI, Copilot CLI,
   OpenCode and Qwen Code can also start with a first message. Windows uses Windows Terminal with its default profile. macOS and Linux
   use Ghostty if installed, or the terminal you pick in Settings.
+
+### Accent color
+
+Settings > Accent color: orange, blue, pastel blue, red, or any color you pick. It marks what needs you and the main buttons, in
+both windows and in the tray icon. A color too dark to read is lightened a little.
 
 ### Shortcuts
 

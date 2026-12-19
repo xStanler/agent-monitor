@@ -1,5 +1,5 @@
 'use strict';
-const { esc, tokens, ago, model, ctxLevel, shortPath, setHtml } = window.UI;
+const { esc, tokens, ago, model, ctxLevel, shortPath, setHtml, subTree, doing } = window.UI;
 const api = window.dock;
 const $ = (id) => document.getElementById(id);
 const treeEl = $('tree');
@@ -64,7 +64,7 @@ function sessionNode(s) {
   const done = s.subagents.filter((a) => !a.running);
   const showDone = openFinished.has(s.id);
   const subs = running.length || done.length
-    ? `<div class="subs">${running.map((a) => subNode(s, a)).join('')}${showDone ? done.map((a) => subNode(s, a)).join('') : ''}
+    ? `<div class="subs">${subTree(running, s.subagents).map((t) => subNode(s, t.a, t.depth)).join('')}${showDone ? done.map((a) => subNode(s, a)).join('') : ''}
         ${done.length ? `<button class="more" data-more="${esc(s.id)}" type="button">${showDone ? 'Hide' : 'Show'} ${done.length} finished</button>` : ''}</div>`
     : '';
   return `<div class="group">
@@ -79,9 +79,9 @@ function sessionNode(s) {
     ${subs}
   </div>`;
 }
-function subNode(s, a) {
+function subNode(s, a, depth = 1) {
   const isSel = sel && sel.sid === s.id && sel.aid === a.id;
-  return `<div class="node a ${a.running ? 'running' : 'done'}${isSel ? ' sel' : ''}" data-sid="${esc(s.id)}" data-aid="${esc(a.id)}" title="${esc(a.description)}">
+  return `<div class="node a ${a.running ? 'running' : 'done'}${depth > 1 ? ' l' + Math.min(depth, 5) : ''}${isSel ? ' sel' : ''}" data-sid="${esc(s.id)}" data-aid="${esc(a.id)}" title="${esc(a.description)}">
     <span class="dot ${a.running ? 'working' : 'done'}"></span>
     <div class="n-body"><div class="n-line">
       <span class="a-type">${esc(a.type)}</span><span class="a-desc">${esc(a.description)}</span>
@@ -195,11 +195,11 @@ function nowBlock(d) {
   const s = d.session;
   if (d.kind === 'subagent') {
     const a = d.subagent;
-    const run = d.events.find((e) => e.running);
+    const run = a?.waitsFor ? null : d.events.find((e) => e.running);
     if (!a || !a.running) return `<section class="now"><div class="now-label"><span class="dot done"></span>Finished</div>
       <div class="now-time">${a ? ago(a.lastTs, d.now) + ' ago' : ''}</div></section>`;
     return `<section class="now"><div class="now-label"><span class="dot working"></span>Working</div>
-      <div class="now-what">${run ? `<span class="tool">${esc(run.name)}</span> <span class="arg">${esc(run.detail)}</span>` : 'Thinking'}</div>
+      <div class="now-what">${run ? `<span class="tool">${esc(run.name)}</span> <span class="arg">${esc(run.detail)}</span>` : esc(doing(a)[0])}</div>
       ${run ? `<div class="now-time">Running for ${dur(run.durationMs)}</div>` : ''}</section>`;
   }
   const st = s.state;
@@ -230,6 +230,7 @@ function detailHtml(d) {
     s && (d.model ? esc(model(d.model)) : esc(s.agent.name)),
     d.kind === 'subagent' ? `in ${esc(s?.name || '')}` : (s?.cwd ? `<span title="${esc(s.cwd)}">${esc(shortPath(s.cwd))}</span>` : ''),
     a?.background ? 'background' : '',
+    a?.rounds > 1 ? `round ${a.rounds}` : '',
   ].filter(Boolean).map((x) => `<span>${x}</span>`).join('');
   const actions = d.kind === 'session'
     ? `<div class="d-actions"><button class="btn" data-terminal="${esc(d.sessionId)}" type="button">Open terminal</button></div>`
@@ -324,10 +325,11 @@ function chartHtml() {
   const cols = days.map((x, i) => {
     const label = (n - 1 - i) % step === 0 ? dateFmt(dayTs(x.key), { day: 'numeric', month: 'short' }) : '';
     const tip = `${dateFmt(dayTs(x.key), { weekday: 'long', day: 'numeric', month: 'long' })}\n${tokens(x.total)} tokens, ${tokens(x.output)} output`;
-    return `<div class="col${i === n - 1 ? ' today' : ''}" title="${esc(tip)}"><div class="plot"><i data-h="${x.total ? Math.max(1, (x.total / max) * 100).toFixed(1) : 0}"></i></div><span class="lb">${label}</span></div>`;
+    const key = i === n - 1 || x.total === max;   // these keep their number when there is no room for all
+    return `<div class="col${i === n - 1 ? ' today' : ''}${key ? ' key' : ''}" title="${esc(tip)}"><div class="plot">${x.total ? `<b>${tokens(x.total)}</b>` : ''}<i data-h="${x.total ? Math.max(1, (x.total / max) * 100).toFixed(1) : 0}"></i></div><span class="lb">${label}</span></div>`;
   }).join('');
   return `<section class="chart"><div class="chart-head"><h2>Tokens per day, last ${n} days</h2><span class="num">peak ${tokens(max)}</span></div>
-    <div class="cols">${cols}</div></section>`;
+    <div class="cols${n > 10 ? ' many' : ''}">${cols}</div></section>`;
 }
 
 function allTimeHtml(h) {
@@ -374,14 +376,37 @@ function focusSession(id) {
 // ---------- settings ----------
 function fillSettings(s) {
   if (!s) return;
+  window.Accent.apply(s.accent);
+  fillAccent(s.accent);
   for (const el of form.elements) {
     if (!el.name || !(el.name in s) || el === document.activeElement) continue;
     if (el.type === 'checkbox') el.checked = !!s[el.name];
     else el.value = String(s[el.name]);
   }
 }
+// Accent color: a named one, or any color from the picker.
+const accentEl = $('accent'), picker = $('accent-pick');
+accentEl.insertAdjacentHTML('afterbegin', Object.entries(window.Accent.NAMED).map(([id, c]) =>
+  `<label title="${c.name}"><input type="radio" name="accentChoice" value="${id}" aria-label="${c.name}"><span class="sw" data-c="${c.hex}"></span></label>`).join(''));
+for (const x of accentEl.querySelectorAll('[data-c]')) x.style.background = x.dataset.c;
+function fillAccent(value) {
+  const named = value in window.Accent.NAMED, own = !named && window.Accent.valid(value);
+  if (own && document.activeElement !== picker) picker.value = value;
+  for (const r of accentEl.querySelectorAll('[type=radio]')) r.checked = own ? r.value === 'custom' : r.value === (named ? value : 'orange');
+  $('accent-own').style.background = picker.value;
+}
+const setAccent = (accent) => api.setSettings({ accent }).then(fillSettings);
+accentEl.addEventListener('change', (e) => {
+  if (e.target.type === 'radio' && e.target.value !== 'custom') setAccent(e.target.value);
+});
+// Choosing Custom opens the picker. The app follows while a color is picked, and it is saved once the picker closes.
+$('accent-custom').addEventListener('click', () => { setAccent(picker.value); picker.showPicker(); });
+picker.addEventListener('input', () => { window.Accent.apply(picker.value); $('accent-own').style.background = picker.value; });
+picker.addEventListener('change', () => setAccent(picker.value));
+
 form.addEventListener('change', (e) => {
   const el = e.target;
+  if (accentEl.contains(el)) return;
   if (!el.name) return;
   let v;
   if (el.type === 'checkbox') v = el.checked;

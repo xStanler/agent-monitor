@@ -40,6 +40,32 @@ window.UI = {
     return x[1][0].toUpperCase() + x[1].slice(1) + ' ' + x[2] + (x[3] ? '.' + x[3] : '');
   },
   ctxLevel(pct) { return pct >= 85 ? 'high' : pct >= 60 ? 'mid' : 'low'; },
+  // Subagents in the order of a family tree: [{ a, depth, parent }], depth 1 for those the agent started itself.
+  // A parent missing from the list is skipped, up to the next one that is in it. Broken or circular parents end at the agent.
+  subTree(list, all = list) {
+    const shown = new Set(list.map((a) => a.id)), byId = new Map(all.map((a) => [a.id, a])), kids = new Map();
+    for (const a of list) {
+      const seen = new Set([a.id]);
+      let p = a.parentId, own = null;
+      while (p && !seen.has(p)) {
+        if (shown.has(p) && !own) own = p;        // keep climbing: a circle further up must be noticed
+        seen.add(p);
+        p = byId.get(p)?.parentId;
+      }
+      if (p) own = null;
+      if (!kids.has(own)) kids.set(own, []);
+      kids.get(own).push(a);
+    }
+    const out = [];
+    const walk = (id, depth) => { for (const a of kids.get(id) || []) { out.push({ a, depth, parent: id }); walk(a.id, depth + 1); } };
+    walk(null, 1);
+    return out;
+  },
+  // What a running subagent is doing, as [what, details].
+  doing(a) {
+    if (a.activity) return [a.activity.name, a.activity.detail || ''];
+    return [a.waitsFor ? `Waits for ${a.waitsFor} agent${a.waitsFor > 1 ? 's' : ''}` : 'Thinking', ''];
+  },
   shortPath(p) {
     if (!p) return '';
     const parts = p.split(/[\\/]/).filter(Boolean);

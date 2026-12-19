@@ -1,5 +1,5 @@
 'use strict';
-const { esc, model, ctxLevel, ago } = window.UI;
+const { esc, model, ctxLevel, ago, subTree, doing } = window.UI;
 const head = document.getElementById('head');
 const tree = document.getElementById('tree');
 const panel = document.getElementById('panel');
@@ -15,13 +15,12 @@ function stateLine(s, form) {
 }
 
 // Only running subagents are shown here; finished ones live in the dashboard.
-function subNode(a) {
+function subNode({ a, depth }) {
   const lvl = a.context ? ctxLevel(a.context.pct) : '';
-  const act = a.activity
-    ? `${esc(a.activity.name)}${a.activity.detail ? ': <span class="detail">' + esc(a.activity.detail) + '</span>' : ''}`
-    : 'Thinking';
-  return `<li class="sub" title="${esc(a.description)}">
-    <div class="row"><span class="dot working"></span><span class="stype">${esc(a.type)}</span><span class="sdesc">${esc(a.description)}</span>
+  const [what, detail] = doing(a);
+  const act = `${esc(what)}${detail ? `: <span class="detail">${esc(detail)}</span>` : ''}`;
+  return `<li class="sub${depth > 1 ? ' l' + Math.min(depth, 5) : ''}" title="${esc(a.description)}">
+    <div class="row"><span class="dot working"></span>${a.type === 'general-purpose' && a.description ? `<span class="stype task">${esc(a.description)}</span>` : `<span class="stype">${esc(a.type)}</span><span class="sdesc">${esc(a.description)}</span>`}
       ${a.model ? `<span class="model">${esc(model(a.model))}</span>` : ''}
       ${a.context ? `<span class="ctx ${lvl}">${a.context.pct}%</span>` : ''}</div>
     <div class="sact">${act}</div>
@@ -32,7 +31,7 @@ function sessionNode(s, state) {
   const ctx = s.context;                  // null: only known to be running
   const lvl = ctx ? ctxLevel(ctx.pct) : '';
   const running = s.subagents.filter((a) => a.running);
-  const subs = running.length ? `<ul class="subs">${running.map(subNode).join('')}</ul>` : '';
+  const subs = running.length ? `<ul class="subs">${subTree(running, s.subagents).map(subNode).join('')}</ul>` : '';
   const form = window.Answer.html(s, state, { showAsk: true });
   const tip = `${s.agent.name}\n${s.cwd ? s.cwd + '\n' : ''}${ctx ? `${model(s.model)} · context ${ctx.pct}%\n` : ''}Click: open terminal · Right-click: details`;
   return `<div class="s${s.needsYou ? ' needs' : ''}" data-id="${esc(s.id)}" title="${esc(tip)}">
@@ -77,6 +76,9 @@ head.addEventListener('click', () => window.dock.openDashboard());
 window.dock.onState(render);
 window.dock.onMode((m) => { document.body.dataset.mode = m; });
 window.dock.getState().then(render);
+const paint = (s) => window.Accent.apply(s?.accent);
+window.dock.onSettings(paint);
+window.dock.getSettings().then(paint);
 
 // Report the natural content height (the panel itself is capped by the window height).
 function reportHeight() {
