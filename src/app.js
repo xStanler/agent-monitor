@@ -56,7 +56,8 @@ function limitHtml(label, w) {
 
 // ---------- tree ----------
 function sessionNode(s) {
-  const lvl = ctxLevel(s.context.pct);
+  const ctx = s.context;   // null: only known to be running
+  const lvl = ctx ? ctxLevel(ctx.pct) : '';
   const isSel = sel && sel.sid === s.id && !sel.aid;
   const st = s.state;
   const running = s.subagents.filter((a) => a.running);
@@ -70,9 +71,9 @@ function sessionNode(s) {
     <div class="node s${isSel ? ' sel' : ''}" data-sid="${esc(s.id)}" title="Right-click to open its terminal">
       <span class="dot ${dotClass(st.kind)}"></span>
       <div class="n-body">
-        <div class="n-line"><span class="n-name">${esc(s.name)}</span><span class="n-model">${esc(model(s.model))}</span></div>
-        <div class="n-state"><span class="lbl${s.needsYou ? ' needs' : ''}">${esc(st.label)}</span>${st.detail ? ' · ' + esc(st.detail) : ''}</div>
-        <div class="n-ctx"><div class="bar ${lvl}"><i data-w="${s.context.pct}"></i></div><span class="num ${lvl}">${s.context.pct}%</span></div>
+        <div class="n-line"><span class="n-name">${esc(s.name)}</span><span class="n-model">${esc(model(s.model) || (s.name !== s.agent.name ? s.agent.name : ''))}</span></div>
+        <div class="n-state"><span class="lbl${s.needsYou ? ' needs' : ''}">${esc(st.label)}</span>${st.detail ? ' · ' + esc(st.detail) : st.kind === 'running' && s.since ? ' for ' + ago(s.since) : ''}</div>
+        ${ctx ? `<div class="n-ctx"><div class="bar ${lvl}"><i data-w="${ctx.pct}"></i></div><span class="num ${lvl}">${ctx.pct}%</span></div>` : ''}
       </div>
     </div>
     ${subs}
@@ -92,7 +93,7 @@ function renderTree() {
   const scroll = treeEl.scrollTop;
   setHtml(treeEl, `<button class="node home${sel ? '' : ' sel'}" data-home type="button">Home</button>` + (state.sessions.length
     ? state.sessions.map(sessionNode).join('')
-    : '<div class="empty-tree">No Claude Code sessions are running. Start <code>claude</code> in a terminal and it shows up here.</div>'));
+    : '<div class="empty-tree">No agents are running. Start one in a terminal, or press New session.</div>'));
   for (const i of treeEl.querySelectorAll('.bar i[data-w]')) i.style.width = i.dataset.w + '%';
   if (flashId && Date.now() < flashUntil) treeEl.querySelector(`.node.s[data-sid="${CSS.escape(flashId)}"]`)?.classList.add('flash');
   treeEl.scrollTop = scroll;
@@ -182,6 +183,7 @@ function renderGraph() {
   const s = sel && detail && state?.sessions.find((x) => x.id === sel.sid);
   graphSec.hidden = !s;
   if (!s) return;
+  if (!detail.context) { graphSec.hidden = true; return; }
   const any = s.subagents.some((a) => a.running);
   graphEl.hidden = !any;
   noSubs.hidden = any;
@@ -225,10 +227,17 @@ function detailHtml(d) {
   const title = d.kind === 'subagent' ? `${a?.type || 'Subagent'}${a?.description ? ' · ' + a.description : ''}` : s?.name || 'Agent';
   const dot = d.kind === 'subagent' ? (a?.running ? 'working' : 'done') : dotClass(s?.state.kind);
   const meta = [
-    model(d.model),
-    d.kind === 'subagent' ? `in ${esc(s?.name || '')}` : `<span title="${esc(s?.cwd)}">${esc(shortPath(s?.cwd))}</span>`,
+    s && (d.model ? esc(model(d.model)) : esc(s.agent.name)),
+    d.kind === 'subagent' ? `in ${esc(s?.name || '')}` : (s?.cwd ? `<span title="${esc(s.cwd)}">${esc(shortPath(s.cwd))}</span>` : ''),
     a?.background ? 'background' : '',
   ].filter(Boolean).map((x) => `<span>${x}</span>`).join('');
+  const actions = d.kind === 'session'
+    ? `<div class="d-actions"><button class="btn" data-terminal="${esc(d.sessionId)}" type="button">Open terminal</button></div>`
+    : '';
+  const head = `<header class="d-head"><div class="d-title"><h1><span class="dot ${dot}"></span><span class="t">${esc(title)}</span></h1>
+      <div class="d-meta">${meta}</div></div>${actions}</header>
+    ${nowBlock(d)}`;
+  if (!d.context) return [head, `<p class="lim-note">Agent Monitor can see that ${esc(s.agent.name)} is running, but not what it is doing. Open its terminal to answer it.</p>`];
   const lvl = ctxLevel(d.context.pct);
   const t = d.tokens;
 
@@ -262,12 +271,7 @@ function detailHtml(d) {
       <div class="body"><div class="who">${you ? (d.kind === 'subagent' ? 'Task' : 'You') : 'Claude'}</div><div class="msg">${esc(e.text)}</div></div><span></span></li>`;
   }).join('');
 
-  const actions = d.kind === 'session'
-    ? `<div class="d-actions"><button class="btn" data-terminal="${esc(d.sessionId)}" type="button">Open terminal</button></div>`
-    : '';
-  return [`<header class="d-head"><div class="d-title"><h1><span class="dot ${dot}"></span><span class="t">${esc(title)}</span></h1>
-      <div class="d-meta">${meta}</div></div>${actions}</header>
-    ${nowBlock(d)}`,
+  return [head,
   `${figures}
     ${task}
     <section class="block"><h2>Activity</h2>${items ? `<ol class="tl">${items}</ol>` : '<p class="ov-sub">Nothing recorded yet</p>'}</section>`];
@@ -296,7 +300,7 @@ function overviewHtml() {
     ? 'limit around ' + new Date(burn.projectedLimitAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
     : 'average of the last 15 min';
   return `<h1 class="ov-title">Today</h1>
-    <p class="ov-sub">Select an agent or subagent to see what it is doing right now</p>
+    <p class="ov-sub">Select an agent to see what it is doing. Token counts are from Claude Code</p>
     <section class="figures">
       ${fig('Tokens', tokens(t.total), `${tokens(t.cacheRead)} of it cache reads`)}
       ${fig('Output', tokens(t.output), 'written by the models')}
@@ -335,7 +339,7 @@ function allTimeHtml(h) {
   const share = (x) => { const p = (x / Math.max(1, a.total)) * 100; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; };
 
   return `<h1 class="ov-title">All time</h1>
-    <p class="ov-sub" title="Counted from the Claude Code transcripts on this computer">${esc(sub)}</p>
+    <p class="ov-sub" title="Counted from the Claude Code transcripts on this computer. Other agents are not included">${esc(sub)}</p>
     <section class="figures">
       ${fig('Tokens', tokens(a.total), `${tokens(a.input)} input · ${tokens(a.output)} output · ${tokens(a.cacheRead)} cache reads`)}
       ${fig('Sessions', count(a.sessions), `${plural(a.prompts, 'prompt')} · ${plural(a.subagents, 'subagent')}`)}

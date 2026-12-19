@@ -10,7 +10,7 @@ const dotClass = (kind) => (NEEDS.has(kind) ? 'needs' : kind === 'working' ? 'wo
 function stateLine(s, form) {
   const st = s.state;
   const detail = st.detail && !form ? ` · <span class="detail">${esc(st.detail)}</span>` : '';
-  const since = st.kind === 'idle' && s.lastTs ? ` · ${ago(s.lastTs)} ago` : '';
+  const since = st.kind === 'idle' && s.lastTs ? ` · ${ago(s.lastTs)} ago` : st.kind === 'running' && s.since ? ` for ${ago(s.since)}` : '';
   return `<span class="label">${esc(st.label)}</span>${detail}${since}`;
 }
 
@@ -29,16 +29,17 @@ function subNode(a) {
 }
 
 function sessionNode(s, state) {
-  const lvl = ctxLevel(s.context.pct);
+  const ctx = s.context;                  // null: only known to be running
+  const lvl = ctx ? ctxLevel(ctx.pct) : '';
   const running = s.subagents.filter((a) => a.running);
   const subs = running.length ? `<ul class="subs">${running.map(subNode).join('')}</ul>` : '';
   const form = window.Answer.html(s, state, { showAsk: true });
-  const tip = `${s.cwd}\n${model(s.model)} · context ${s.context.pct}%\nClick: open terminal · Right-click: details`;
+  const tip = `${s.agent.name}\n${s.cwd ? s.cwd + '\n' : ''}${ctx ? `${model(s.model)} · context ${ctx.pct}%\n` : ''}Click: open terminal · Right-click: details`;
   return `<div class="s${s.needsYou ? ' needs' : ''}" data-id="${esc(s.id)}" title="${esc(tip)}">
     <div class="row"><span class="dot ${dotClass(s.state.kind)}"></span><span class="name">${esc(s.name)}</span>
-      ${s.model ? `<span class="model">${esc(model(s.model))}</span>` : ''}<span class="ctx ${lvl}">${s.context.pct}%</span></div>
+      ${s.model ? `<span class="model">${esc(model(s.model))}</span>` : !ctx && s.name !== s.agent.name ? `<span class="model">${esc(s.agent.name)}</span>` : ''}${ctx ? `<span class="ctx ${lvl}">${ctx.pct}%</span>` : ''}</div>
     <div class="state">${stateLine(s, form)}</div>
-    <div class="bar ${lvl}"><i data-pct="${s.context.pct}"></i></div>
+    ${ctx ? `<div class="bar ${lvl}"><i data-pct="${ctx.pct}"></i></div>` : ''}
     ${form ? `<div class="form">${form}</div>` : ''}
     ${subs}
   </div>`;
@@ -53,7 +54,7 @@ function render(state) {
     <span class="counts"><b>${c.working}</b> working${c.subagents ? ` · <b>${c.subagents}</b> sub` : ''}${c.needsYou ? ` · <b class="need">${c.needsYou} need you</b>` : ''}</span>`;
   window.Answer.draw(tree, state.sessions.length
     ? state.sessions.map((s) => sessionNode(s, state)).join('')
-    : '<div class="empty">No Claude Code sessions running</div>');
+    : '<div class="empty">No agents running</div>');
   for (const i of tree.querySelectorAll('.bar i[data-pct]')) i.style.width = i.dataset.pct + '%';
 }
 

@@ -21,7 +21,7 @@
 }
 .ag-node:hover { background: #1f1f21; border-color: var(--line-strong); }
 .ag-node.sel { background: var(--raised); border-color: rgba(237, 237, 237, 0.28); }
-.ag-node:focus-visible { outline: 2px solid var(--work); outline-offset: -2px; }
+.ag-node:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .ag-head, .ag-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ag-head { height: 20px; flex: none; }

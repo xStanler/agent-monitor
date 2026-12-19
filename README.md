@@ -1,7 +1,7 @@
 # Agent Monitor
 
-See what your Claude Code agents and subagents are doing, and answer them, without switching terminals.
-For Windows, macOS and Linux.
+See the coding agents running in your terminals, and answer Claude Code, without switching windows.
+For Windows, macOS and Linux. [Website](https://xstanler.github.io/agent-monitor/)
 
 ![Main window](docs/main.png)
 
@@ -19,9 +19,27 @@ The apps are not signed with a paid certificate, so Windows and macOS warn you t
 | macOS, Intel | `AgentMonitor-…-mac-x64.dmg` | Same as above |
 | Linux | `.deb`, `.AppImage` or `.tar.gz` | Ubuntu 24.04 and newer: use the `.deb`. AppImage: make it executable first (`chmod +x`) |
 
-Then press **Connect** in the app. This adds a status line and a permission hook to Claude Code's
+For Claude Code, press **Connect** in the app. This adds a status line and a permission hook to Claude Code's
 `settings.json`, after saving a backup. You can disconnect in Settings. Without it you still see your agents,
 but can't answer permission prompts or see plan limits. Your own status line is never replaced.
+
+## Supported agents
+
+| | Claude Code | Other agents |
+|---|---|---|
+| See that it runs, and since when | yes | yes |
+| Folder | yes | macOS, Linux |
+| Bring its terminal to the front | yes | yes |
+| Start it from New session | yes | yes |
+| Current tool, subagents, model, context, tokens | yes | not yet |
+| Answer it from the app, notifications | yes | not yet |
+
+Other agents are found by the name of their program: Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI,
+Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. Add the command of any other agent in
+Settings. One-off runs such as `codex exec`, servers, editor extensions and agents started by another agent are left out.
+
+Finding them is covered by tests with made-up process lists, not by running each agent. Please
+[report](https://github.com/xStanler/agent-monitor/issues) one that is missed.
 
 ## Floating window
 
@@ -41,8 +59,9 @@ but can't answer permission prompts or see plan limits. Your own status line is 
 
 - Home: today's usage, tokens per day, and all-time totals by project, model, session and tool. All-time counts
   the transcripts on this computer. Totals of transcripts Claude Code deletes later are kept.
-- New session (also in the tray menu): write the first message, pick a folder, and Claude opens in a new window
-  of your own terminal. On Windows that is Windows Terminal with its default profile. On macOS and Linux it is
+- New session (also in the tray menu): pick an installed agent and a folder, write the first message, and the agent
+  opens in a new window of your own terminal. Claude Code, Codex, Gemini CLI, Copilot CLI, OpenCode and Qwen Code take
+  the message; the others start empty. On Windows that is Windows Terminal with its default profile. On macOS and Linux it is
   Ghostty if installed, or the terminal you pick in Settings.
 - Click an agent or subagent for what it is doing, its context, tokens, task and recent activity, with a live
   graph of its running subagents. An idle agent has a reply box there.
@@ -67,8 +86,8 @@ macOS and Linux support is new and has had little testing. Please
 
 ## Privacy
 
-Everything is read from `~/.claude` (or `CLAUDE_CONFIG_DIR`) on your computer. The app sends nothing anywhere.
-It reads session files and transcripts for status and token counts. Its own files are in `~/.claude/agent-dock`.
+Claude Code's data is read from `~/.claude` (or `CLAUDE_CONFIG_DIR`) on your computer. The app sends nothing anywhere.
+It reads session files and transcripts for status and token counts, and the list of running programs to find other agents. Its own files are in `~/.claude/agent-dock`.
 
 Permission prompts reach the app through a local connection that only programs with its secret token can use.
 If the app isn't running, or you don't answer within 90 seconds (Settings), the normal prompt appears in the terminal.
@@ -86,7 +105,7 @@ Context % is measured against 200k tokens, or 1M when a session goes past that. 
 It is plain JavaScript on Electron, with no native modules. `npx electron tools/make-icons.js` redraws the icons.
 Pushing a tag such as `v1.0.0` builds all systems on GitHub and creates a draft release.
 
-Agent Monitor is an independent project, not made or endorsed by Anthropic.
+Agent Monitor is an independent project, not made or endorsed by the makers of these agents.
 
 ## License
 

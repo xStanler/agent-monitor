@@ -3,7 +3,7 @@
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs'), path = require('path');
 const out = path.join(__dirname, '..', 'assets');
-const WORK = '#8fb4ff', NEED = '#f2a93b', INK = '#ededed';
+const WORK = '#ededed', NEED = '#ff7a1a', INK = '#ededed';
 
 // A ring (watching) with a gap at the upper right, where the "needs you" dot sits.
 const C = 512, rad = (d) => d * Math.PI / 180;

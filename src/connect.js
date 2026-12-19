@@ -10,8 +10,8 @@
     const limits = s.statusLine === 'ours' ? '' : s.statusLine === 'other'
       ? ' Plan limits are not shown, because you use your own status line.' : ' Plan limits are not shown.';
     state.textContent = s.error ? `Could not read Claude Code's settings. ${s.error}`
-      : connected ? 'Connected. Sessions started from now on can be answered here.' + limits
-      : 'Not connected. Prompts can only be answered in the terminal.';
+      : connected ? 'Connected. Claude Code sessions started from now on can be answered here.' + limits
+      : 'Not connected. Claude Code prompts can only be answered in the terminal.';
     toggle.textContent = connected ? 'Disconnect' : 'Connect';
     toggle.disabled = !!s.error;
     banner.hidden = connected || !!s.error || later;

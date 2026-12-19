@@ -8,6 +8,7 @@ const { readLimits, readStatuslineSnapshot } = require('./limits');
 const { ApprovalServer } = require('./approvals');
 const { focusTerminal } = require('./focus-terminal');
 const { startSession, listTerminals } = require('./new-session');
+const { allAgents, watchAgents, installedAgents } = require('./agents');
 const claudeHooks = require('./hooks-install');
 const { startForegroundWatch } = require('./foreground');
 const APP_DIR = path.join(__dirname, '..');
@@ -33,6 +34,7 @@ const DEFAULTS = {
   mainShortcut: 'Control+Alt+M',  // main window
   ...NOTIFY_DEFAULTS,
   terminal: '',            // for new sessions on macOS and Linux; '' picks the preferred one
+  otherAgents: '',         // commands of agents the app doesn't know, separated by commas
   openAtLogin: true,       // start with Windows, with only the floating window and tray icon
   approvalsEnabled: true,  // answer permission prompts from this app
   approvalWaitSeconds: 90, // how long a permission prompt waits for an answer here before going back to the terminal
@@ -58,7 +60,7 @@ let dockContentH = 160;
 function createMainWindow() {
   mainWin = new BrowserWindow({
     width: 1040, height: 720, minWidth: 640, minHeight: 420,
-    backgroundColor: '#121316',
+    backgroundColor: '#141415',
     title: 'Agent Monitor',
     autoHideMenuBar: true,
     show: false,
@@ -260,11 +262,13 @@ async function collectTick() {
 // Adds what other sources know to the collector snapshot: plan limits, exact context window
 // sizes from the statusline, and permission prompts waiting in the approval server.
 let baseState = null;
+let others = null;   // agents other than Claude Code, see agents.js
+const CLAUDE = { id: 'claude', name: 'Claude Code' };
 const NEEDS_KINDS = ['question', 'permission', 'input', 'asked'];
 const ASK_FRESH_MS = 30 * 60 * 1000;   // an unanswered closing question stops asking for attention after this
 const dismissedAsks = new Map();       // sessionId -> `since` of the turn that was answered or set aside
 function enrich(base) {
-  const state = { ...base, sessions: base.sessions.map((s) => ({ ...s })) };
+  const state = { ...base, sessions: [...base.sessions.map((s) => ({ ...s, agent: CLAUDE })), ...(others ? others.sessions().map((s) => ({ ...s })) : [])] };
   state.limits = readLimits();
   state.burn = burn.snapshot(Date.now(), state.limits);
   const pending = approvals ? approvals.list().map(({ input, ...rest }) => rest) : [];
@@ -286,9 +290,9 @@ function enrich(base) {
     s.canReply = s.status === 'idle' && !req;
     s.needsYou = NEEDS_KINDS.includes(s.state.kind);
   }
-  const rank = { question: 0, permission: 0, input: 1, asked: 1, working: 2, idle: 3 };
+  const rank = { question: 0, permission: 0, input: 1, asked: 1, working: 2, running: 3, idle: 4 };
   state.sessions.sort((a, b) => (rank[a.state.kind] - rank[b.state.kind]) || (b.lastTs - a.lastTs));
-  state.counts = { ...state.counts, needsYou: state.sessions.filter((s) => s.needsYou).length };
+  state.counts = { ...state.counts, sessions: state.sessions.length, needsYou: state.sessions.filter((s) => s.needsYou).length };
   return state;
 }
 function publishState() {
@@ -426,6 +430,7 @@ function applySettings(patch) {
   saveSettings();
   if (settings.shortcut + settings.mainShortcut !== prevKeys) registerShortcut();
   if ('openAtLogin' in patch) applyOpenAtLogin();
+  if ('otherAgents' in patch && others) others.restart();
   // The hook itself is cut off at 120 s (settings.json), so stay below that.
   settings.approvalWaitSeconds = Math.max(5, Math.min(110, Number(settings.approvalWaitSeconds) || DEFAULTS.approvalWaitSeconds));
   if (approvals && !settings.approvalsEnabled) { approvals.stop(); approvals = null; }
@@ -442,8 +447,9 @@ ipcMain.handle('settings:get', () => settings);
 ipcMain.handle('settings:set', (_e, patch) => { applySettings(patch || {}); return settings; });
 ipcMain.handle('state:get', () => lastState);
 ipcMain.handle('detail:get', (_e, sessionId, agentId) => {
-  const d = collector.detail(sessionId, agentId || null, settings);
   const s = lastState?.sessions.find((x) => x.id === sessionId);
+  if (s && s.agent.id !== CLAUDE.id) return { sessionId, agentId: null, kind: 'session', session: s, subagent: null, model: null, context: null, tokens: null, events: [], now: Date.now() };
+  const d = collector.detail(sessionId, agentId || null, settings);
   if (d && s) {
     d.session = s;   // enriched: approvals, exact context size
     if (!agentId) d.context = s.context;
@@ -467,14 +473,15 @@ ipcMain.handle('session:folders', () => {
 // Connection to Claude Code: entries in its settings.json, made only when the user asks.
 ipcMain.handle('connect:status', () => claudeHooks.status());
 ipcMain.handle('connect:set', (_e, on) => (on ? claudeHooks.install({ statusLine: true, permission: true }) : claudeHooks.uninstall()));
+ipcMain.handle('session:agents', async () => ({ list: await installedAgents(settings.otherAgents), last: settings.lastAgent || 'claude' }));
 ipcMain.handle('session:terminals', () => listTerminals());
 ipcMain.handle('session:browse', async (_e, from) => {
   const r = await dialog.showOpenDialog(mainWin, { title: 'Folder for the new session', defaultPath: from || undefined, properties: ['openDirectory', 'createDirectory'] });
   return r.canceled ? null : r.filePaths[0];
 });
-ipcMain.handle('session:start', async (_e, cwd, prompt) => {
-  const r = await startSession({ cwd, prompt, terminal: settings.terminal || undefined });
-  if (r.ok) applySettings({ lastFolder: cwd });
+ipcMain.handle('session:start', async (_e, cwd, prompt, agent) => {
+  const r = await startSession({ cwd, prompt, agent, otherAgents: settings.otherAgents, terminal: settings.terminal || undefined });
+  if (r.ok) applySettings({ lastFolder: cwd, lastAgent: agent || 'claude' });
   return r;
 });
 ipcMain.handle('reply:send', (_e, sessionId, text) => replyTo(sessionId, text));
@@ -502,6 +509,7 @@ app.whenReady().then(() => {
   applyOpenAtLogin();
   if (app.isPackaged) claudeHooks.refresh();   // after an update; touches only what is already connected
   startWatcher();
+  others = watchAgents({ agents: () => allAgents(settings.otherAgents), onChange: publishState });
   startApprovals();
   collectTick();
   setInterval(collectTick, 1000);
@@ -515,6 +523,7 @@ app.on('before-quit', () => { quitting = true; });
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   if (watcher) watcher.kill();
+  if (others) others.stop();
   if (approvals) approvals.stop();   // pending prompts go back to the terminal
 });
 app.on('window-all-closed', (e) => e.preventDefault());

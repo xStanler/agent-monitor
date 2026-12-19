@@ -1,8 +1,8 @@
 {
   "name": "agent-monitor",
   "productName": "Agent Monitor",
-  "version": "1.0.0",
-  "description": "Floating dock and dashboard for Claude Code agents and subagents",
+  "version": "1.1.0",
+  "description": "See and answer your command line coding agents in one floating window",
   "main": "src/main.js",
   "author": "Stanisław Chmielewski",
   "homepage": "https://github.com/xStanler/agent-monitor",
@@ -107,11 +107,11 @@
       "executableName": "agent-monitor",
       "icon": "assets/icon.png",
       "category": "Development",
-      "synopsis": "Floating dock for Claude Code agents",
+      "synopsis": "Floating window for command line coding agents",
       "desktop": {
         "entry": {
           "Name": "Agent Monitor",
-          "Comment": "Floating dock and dashboard for Claude Code agents",
+          "Comment": "Floating window for command line coding agents",
           "StartupWMClass": "agent-monitor"
         }
       },

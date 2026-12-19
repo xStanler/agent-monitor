@@ -6,8 +6,9 @@
   --text: #ededed;
   --text-2: #a1a1a6;
   --muted: #85858b;
-  --work: #8fb4ff;
-  --need: #f2a93b;
+  --accent: #ff7a1a;       /* one accent: what needs you, and the main action */
+  --work: #e6e3df;
+  --need: var(--accent);
   --mid: #d9c36a;
   --high: #e5484d;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -89,7 +90,7 @@ header .counts .need { color: var(--need); font-family: inherit; }
 .state .detail { color: var(--text); }
 
 .bar { margin: 8px 0 0 16px; height: 2px; background: var(--raised); border-radius: 1px; overflow: hidden; }
-.bar i { display: block; height: 100%; background: #6d7a99; }
+.bar i { display: block; height: 100%; background: #7d7a77; }
 .bar.mid i { background: var(--mid); }
 .bar.high i { background: var(--high); }
 

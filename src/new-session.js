@@ -1,5 +1,5 @@
 'use strict';
-// Starts Claude Code in a new window of the user's own terminal.
+// Starts an agent in a new window of the user's own terminal.
 // macOS and Linux: see platform/terminals.js (Ghostty, iTerm2, Terminal, GNOME Terminal, ...).
 // Windows: Windows Terminal with its default profile (Git Bash, PowerShell, ...), or whatever
 // terminal Windows is set to use when Windows Terminal isn't installed or isn't the chosen one.
@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { startCommand } = require('./agents');
 const { startPosix, listTerminals: listPosixTerminals } = require('./platform/terminals');
 
 const MAX_CHARS = 8000;   // Windows caps a whole command line at 32k
@@ -80,9 +81,9 @@ const psQuote = (s) => `'${s.replace(/['\u2018\u2019\u201a\u201b]/g, (q) => q + 
 /**
  * The prompt goes into a one-off script, not onto the terminal's command line: Windows Terminal
  * and the shells each split and unquote that line by their own rules. The script deletes itself.
- * The shell stays open after Claude exits, as if `claude` had been typed into it.
+ * The shell stays open after the agent exits, as if its command had been typed into it.
  */
-function writeScript(shell, cwd, prompt) {
+function writeScript(shell, cwd, prompt, start = 'claude') {
   const dir = launchDir();
   fs.mkdirSync(dir, { recursive: true });
   for (const f of fs.readdirSync(dir)) {   // leftovers of terminals that never started
@@ -94,14 +95,14 @@ function writeScript(shell, cwd, prompt) {
     const file = base + '.sh';
     // The leading space keeps Git Bash from rewriting "/review" into a Windows path.
     const arg = prompt ? ' ' + shQuote((process.platform === 'win32' ? ' ' : '') + prompt) : '';
-    fs.writeFileSync(file, `rm -f -- "$0"\ncd -- ${shQuote(cwd.replace(/\\/g, '/'))} || exit\nclaude${arg}\nexec bash -i -l\n`, { mode: 0o600 });
+    fs.writeFileSync(file, `rm -f -- "$0"\ncd -- ${shQuote(cwd.replace(/\\/g, '/'))} || exit\n${start}${arg}\nexec bash -i -l\n`, { mode: 0o600 });
     return [shell.exe, '-i', '-l', file.replace(/\\/g, '/')];
   }
   if (shell.kind === 'powershell') {
     const file = base + '.ps1';
     const old = !/pwsh/i.test(shell.exe);   // Windows PowerShell doesn't escape quotes for programs
     const text = old ? prompt.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') : prompt;
-    fs.writeFileSync(file, `\uFEFFRemove-Item -LiteralPath $PSCommandPath\r\nSet-Location -LiteralPath ${psQuote(cwd)}\r\nclaude${prompt ? ' ' + psQuote(' ' + text) : ''}\r\n`);
+    fs.writeFileSync(file, `\uFEFFRemove-Item -LiteralPath $PSCommandPath\r\nSet-Location -LiteralPath ${psQuote(cwd)}\r\n${start}${prompt ? ' ' + psQuote(' ' + text) : ''}\r\n`);
     return [shell.exe, '-NoLogo', '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', file];
   }
   // cmd and anything unknown: a batch file can't carry arbitrary text, so run claude.exe itself.
@@ -127,21 +128,28 @@ function run(exe, args, opts) {
 }
 
 /** @returns {Promise<{ ok: boolean, message: string }>} */
-async function startSession({ cwd, prompt, terminal }) {
+async function startSession({ cwd, prompt, terminal, agent, otherAgents }) {
   const text = String(prompt || '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
   if (text.length > MAX_CHARS) return { ok: false, message: `The message is too long (${text.length} of ${MAX_CHARS} characters)` };
   try { if (!cwd || !fs.statSync(cwd).isDirectory()) throw 0; } catch { return { ok: false, message: 'Choose a folder that exists' }; }
-  if (process.platform !== 'win32') return startPosix({ cwd, prompt: text, terminal });
+  const cmd = startCommand(agent, true, otherAgents), bare = startCommand(agent, false, otherAgents);
+  if (!cmd) return { ok: false, message: 'Choose an agent' };
+  if (text && !cmd.takesPrompt) return { ok: false, message: `${cmd.name} can't be started with a message. Clear it and write it in the terminal` };
+  if (process.platform !== 'win32') return startPosix({ cwd, prompt: text, terminal, start: { bare: bare.command, cmd: cmd.command } });
+  const start = (text ? cmd : bare).command;
   try {
     const wt = onPath('wt.exe') || [path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WindowsApps', 'wt.exe')].find(exists);
     if (wt && !(await usesClassicConsole())) {
-      const cmd = writeScript(shellOf(defaultProfile()), cwd, text);
+      let shell = shellOf(defaultProfile());
+      // Only claude.exe can be run without a shell; the others are often .cmd files.
+      if (shell.kind === 'other' && cmd.id !== 'claude') shell = { kind: 'powershell', exe: 'powershell.exe' };
+      const line = writeScript(shell, cwd, text, start);
       // ";" separates Windows Terminal commands unless escaped.
-      return await run(wt, ['-w', '-1', 'new-tab', '-d', cwd, ...cmd].map((a) => a.replace(/;/g, '\\;')), { cwd });
+      return await run(wt, ['-w', '-1', 'new-tab', '-d', cwd, ...line].map((a) => a.replace(/;/g, '\\;')), { cwd });
     }
     const bash = gitBash();
-    const cmd = writeScript(bash ? { kind: 'bash', exe: bash } : { kind: 'powershell', exe: 'powershell.exe' }, cwd, text);
-    return await run(cmd[0], cmd.slice(1), { cwd });   // detached: Windows opens its default console
+    const line = writeScript(bash ? { kind: 'bash', exe: bash } : { kind: 'powershell', exe: 'powershell.exe' }, cwd, text, start);
+    return await run(line[0], line.slice(1), { cwd });   // detached: Windows opens its default console
   } catch (e) { return { ok: false, message: e.message || 'Could not open the terminal' }; }
 }
 

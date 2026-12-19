@@ -14,7 +14,7 @@
     <div id="summary" class="summary"></div>
     <div id="limits" class="limits" hidden></div>
     <div id="today" class="today"></div>
-    <button id="btn-new" class="btn primary" type="button">New session</button>
+    <button id="btn-new" class="btn" type="button">New session</button>
     <button id="btn-settings" class="btn" type="button">Settings</button>
   </header>
 
@@ -24,7 +24,7 @@
       <section id="connect" hidden>
         <div>
           <h2>Connect to Claude Code</h2>
-          <p id="connect-text">Answer permission prompts and questions from here, and see your plan limits. This adds two entries to Claude Code's settings.json and keeps a backup.</p>
+          <p id="connect-text">Answer Claude Code's permission prompts and questions from here, and see your plan limits. This adds two entries to Claude Code's settings.json and keeps a backup.</p>
         </div>
         <button id="connect-yes" class="btn primary" type="button">Connect</button>
         <button id="connect-later" class="btn ghost" type="button">Not now</button>
@@ -36,8 +36,10 @@
   <dialog id="new" aria-labelledby="new-title">
     <form id="new-form" method="dialog">
       <h2 id="new-title">New session</h2>
+      <label for="new-agent">Agent</label>
+      <select id="new-agent"></select>
       <label for="new-text">First message</label>
-      <textarea id="new-text" rows="5" maxlength="8000" placeholder="What should Claude do?"></textarea>
+      <textarea id="new-text" rows="5" maxlength="8000" placeholder="What should the agent do?"></textarea>
       <label for="new-dir">Folder</label>
       <div class="new-dir">
         <select id="new-dir"></select>
@@ -62,6 +64,9 @@
         <label class="check"><input type="checkbox" name="openAtLogin"> Start at login</label>
         <label id="terminal-row" hidden>Terminal for new sessions
           <select name="terminal"><option value="">Automatic</option></select>
+        </label>
+        <label>Commands of other agents to look for
+          <input type="text" name="otherAgents" spellcheck="false" placeholder="my-agent, another">
         </label>
         <label>Shortcut to open this window
           <input type="text" name="mainShortcut" spellcheck="false" placeholder="Control+Alt+M">
@@ -123,7 +128,7 @@
         </label>
       </section>
     </form>
-    <p class="source">Reading from <span id="src-dir">~/.claude</span></p>
+    <p class="source">Reading from <span id="src-dir">~/.claude</span> and the list of running programs</p>
   </aside>
 
   <script src="ui-common.js"></script>

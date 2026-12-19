@@ -22,14 +22,15 @@ function loginShell() {
   return { exe: bash, kind: 'sh' };
 }
 
-// Runs in the login shell, so `claude` is found the way it is in the user's own terminal.
+// Runs in the login shell, so the agent is found the way it is in the user's own terminal.
+// `bare` starts it without a message, `cmd` goes before one; both are fixed strings from agents.js.
 // Arguments: $1 prompt file, $2 the shell to leave open afterwards.
-const INNER_SH = 'p=$(cat -- "$1"); rm -f -- "$1"; if [ -n "$p" ]; then claude "$p"; else claude; fi; exec "$2" -l -i';
+const innerSh = (bare, cmd) => `p=$(cat -- "$1"); rm -f -- "$1"; if [ -n "$p" ]; then ${cmd} "$p"; else ${bare}; fi; exec "$2" -l -i`;
 // fish has no $0: the "sh" placeholder is its $argv[1].
-const INNER_FISH = 'set -l p (cat -- $argv[2] | string collect); rm -f -- $argv[2]; if test -n "$p"; claude $p; else; claude; end; exec $argv[3] -l -i';
+const innerFish = (bare, cmd) => `set -l p (cat -- $argv[2] | string collect); rm -f -- $argv[2]; if test -n "$p"; ${cmd} $p; else; ${bare}; end; exec $argv[3] -l -i`;
 
 /** Writes the launcher (and prompt file). Returns the launcher path; both delete themselves. */
-function writeLauncher(cwd, prompt, shell = loginShell()) {
+function writeLauncher(cwd, prompt, shell = loginShell(), { bare = 'claude', cmd = 'claude' } = {}) {
   const dir = launchDir();
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   for (const f of fs.readdirSync(dir)) {   // leftovers of terminals that never started
@@ -38,9 +39,9 @@ function writeLauncher(cwd, prompt, shell = loginShell()) {
   }
   const id = crypto.randomUUID();
   const launcher = path.join(dir, id + '.sh'), pfile = path.join(dir, id + '.prompt');
-  // A leading "-" would be read as an option by claude.
+  // A leading "-" would be read as an option.
   fs.writeFileSync(pfile, (prompt.startsWith('-') ? ' ' : '') + prompt, { mode: 0o600 });
-  const inner = shell.kind === 'fish' ? INNER_FISH : INNER_SH;
+  const inner = (shell.kind === 'fish' ? innerFish : innerSh)(bare, cmd);
   fs.writeFileSync(launcher, `#!/bin/sh\nrm -f -- ${shQuote(launcher)}\ncd -- ${shQuote(cwd)} || exit 1\nexec ${shQuote(shell.exe)} -l -i -c ${shQuote(inner)} sh ${shQuote(pfile)} ${shQuote(shell.exe)}\n`, { mode: 0o700 });
   return launcher;
 }
@@ -117,14 +118,14 @@ function buildCommand(id, launcher) {
 }
 
 /** @returns {Promise<{ ok: boolean, message: string }>} */
-async function startPosix({ cwd, prompt, terminal }) {
+async function startPosix({ cwd, prompt, terminal, start }) {
   const fail = (message) => ({ ok: false, message });
   let id = terminal || null;
   if (!id) id = process.platform === 'darwin' ? (listTerminals()[0] || {}).id : linuxAuto();
   if (!id) return fail('No supported terminal found. Install Ghostty, or set a terminal in settings');
   if (terminal && !listTerminals().some((t) => t.id === terminal) && !(process.platform === 'linux' && findBin(terminal))) return fail(`The terminal "${terminal}" is not installed`);
   let launcher;
-  try { launcher = writeLauncher(cwd, prompt); } catch (e) { return fail(`Could not prepare the session: ${e.message}`); }
+  try { launcher = writeLauncher(cwd, prompt, undefined, start); } catch (e) { return fail(`Could not prepare the session: ${e.message}`); }
   const cmd = buildCommand(id, launcher);
   if (!cmd) { try { fs.unlinkSync(launcher); } catch { /* ok */ } return fail('Could not build the terminal command'); }
   const env = cleanEnv();
