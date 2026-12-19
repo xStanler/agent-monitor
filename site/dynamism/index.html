@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Monitor for command line coding agents</title>
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="A small floating window that shows the coding agents running in your terminals. Claude Code, Codex, Gemini CLI, Aider and more. Free for Windows, macOS and Linux.">
+<script src="../shared/theme.js"></script>
+<link rel="icon" href="../shared/icon.png">
+<link rel="preload" href="../shared/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#download">Skip to downloads</a>
+<a class="get" href="#download">Download</a>
+<header class="nav">
+  <a class="logo" href="#top">Agent Monitor</a>
+  <nav><a href="#answer">What it does</a><a href="#works">Agents</a><a href="https://github.com/xStanler/agent-monitor">GitHub</a><button id="theme" type="button" hidden></button></nav>
+</header>
+<main id="top">
+  <section class="hero" id="hero">
+    <div class="pitch">
+      <h1>Keep every coding agent moving</h1>
+      <p>One small window for the agents in your terminals: Claude Code, Codex, Gemini CLI, Aider and others. When Claude Code stops to ask you something, you answer it there and it carries on.</p>
+      <div class="actions"><a class="btn" data-dl-main href="#download">Download</a><a href="https://github.com/xStanler/agent-monitor">Source on GitHub</a></div>
+    </div>
+    <svg class="tracks" viewBox="0 0 1600 900" preserveAspectRatio="xMaxYMax slice" role="group" aria-label="Agents drawn as tracks. Landing page has stopped and waits for your permission.">
+      <g transform="translate(0 900) rotate(-18)">
+        <g class="t" style="--i:1"><path fill="#12356b" d="M-400 -76H900L1018 -190H1600V-162H1030L941 -76H1062L1128 -140H1440V-112H1140L1103 -76H1520V0H-400Z"/><text x="1190" y="-26" fill="#fff">Payment API</text></g>
+        <g class="t go" style="--i:0"><rect id="run" fill="#ff5a1f" x="-400" y="20" width="1590" height="112"/></g>
+        <g class="t" style="--i:2"><rect fill="#14181b" x="-400" y="152" width="1420" height="76"/><text x="640" y="202" fill="#fff">Data import, finished</text></g>
+        <g class="t" style="--i:3"><rect fill="#fff" x="-400" y="248" width="1960" height="76"/><text x="1080" y="298">Search index</text></g>
+        <g class="t" style="--i:4"><rect fill="#12356b" x="-400" y="344" width="1860" height="76"/><text x="1230" y="394" fill="#fff">Mobile app</text></g>
+        <g class="t" style="--i:5"><rect fill="#fff" x="-400" y="440" width="2300" height="76"/></g>
+        <g class="ask"><text x="390" y="68" class="big">Landing page</text><text x="390" y="108" id="cmd">wants to run npm run deploy</text></g>
+        <g class="ask stop">
+          <rect x="1190" y="-4" width="18" height="160" fill="#14181b"/>
+          <g class="key" id="allow" role="button" tabindex="0" aria-label="Allow npm run deploy"><rect x="896" y="40" width="130" height="72" fill="#14181b"/><text x="961" y="87" text-anchor="middle" fill="#fff">Allow</text></g>
+          <g class="key" id="deny" role="button" tabindex="0" aria-label="Deny npm run deploy"><rect x="1042" y="42" width="118" height="68" fill="#ff5a1f" stroke="#14181b" stroke-width="4"/><text x="1101" y="87" text-anchor="middle">Deny</text></g>
+        </g>
+        <g class="key again" id="again" role="button" tabindex="-1" aria-label="Show it again"><rect x="896" y="40" width="230" height="72" fill="#14181b"/><text x="1011" y="87" text-anchor="middle" fill="#fff">Show it again</text></g>
+      </g>
+    </svg>
+    <p class="sr" id="state" aria-live="polite"></p>
+  </section>
+
+  <section class="field orange" id="answer">
+    <h2>Claude Code stops. You have four ways to get it going again</h2>
+    <ul>
+      <li><b>Allow or deny</b><span>You read the full command before it runs</span></li>
+      <li><b>Pick an option</b><span>Or write your own answer to Claude's question</span></li>
+      <li><b>Send the next message</b><span>It is typed into the agent's own terminal</span></li>
+      <li><b>Go to the terminal</b><span>One click brings the right one to the front</span></li>
+    </ul>
+  </section>
+
+  <section class="field silver pair">
+    <div><h2>Out of sight while you work</h2><p>Behind a fullscreen app the window goes away. If an agent needs you, a small icon with a blinking dot appears in the corner, and clicks pass straight through it.</p></div>
+    <div><h2>Nothing leaves your computer</h2><p>Agent Monitor reads the files Claude Code keeps on your disk and the list of running programs. It has no account and sends nothing anywhere.</p></div>
+  </section>
+
+  <section class="field blue" id="works">
+    <h2>Which agents it knows</h2>
+    <div class="scroll" tabindex="0" role="region" aria-label="Supported agents table"><table class="who">
+      <thead><tr><td></td><th scope="col">Claude Code</th><th scope="col">Other agents</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">See that it runs, and since when</th><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Bring its terminal to the front</th><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Start it in a new terminal</th><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">See what it is doing, its subagents and context</th><td>Yes</td><td>Not yet</td></tr>
+        <tr><th scope="row">Answer it from the window</th><td>Yes</td><td>Not yet</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Found by name: Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. You can add the command of any other agent in Settings.</p>
+    <div class="gap"></div>
+    <h2>What works where</h2>
+    <div class="scroll" tabindex="0" role="region" aria-label="Compatibility table"><table>
+      <thead><tr><td></td><th scope="col">Windows</th><th scope="col">macOS</th><th scope="col">Linux</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">See agents, answer Claude Code</th><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Hide behind fullscreen apps</th><td>Yes</td><td>Yes</td><td>X11 only</td></tr>
+        <tr><th scope="row">Open an agent's terminal</th><td>Windows Terminal, VS Code</td><td>Ghostty, iTerm2, Terminal</td><td>X11 only</td></tr>
+        <tr><th scope="row">Type a reply to idle Claude Code</th><td>Yes</td><td>Ghostty, iTerm2, Terminal, tmux, WezTerm, kitty</td><td>tmux, WezTerm, kitty</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">The macOS and Linux versions are new and have had little testing. <a href="https://github.com/xStanler/agent-monitor/issues">Report a problem</a></p>
+  </section>
+
+  <section class="field silver" id="download">
+    <h2>Download</h2>
+    <p class="free">Free and open source. <span data-version></span></p>
+    <div class="bays">
+      <div class="bay"><h3>Windows</h3><a data-dl="win" href="https://github.com/xStanler/agent-monitor/releases">Installer for 10 and 11 <i data-size></i></a><p>If Windows warns you, choose More info, then Run anyway.</p></div>
+      <div class="bay"><h3>macOS</h3><a data-dl="mac-arm" href="https://github.com/xStanler/agent-monitor/releases">Apple silicon <i data-size></i></a><a data-dl="mac-x64" href="https://github.com/xStanler/agent-monitor/releases">Intel <i data-size></i></a><p>Open it once, then go to System Settings, Privacy &amp; Security, Open Anyway.</p></div>
+      <div class="bay"><h3>Linux</h3><a data-dl="deb" href="https://github.com/xStanler/agent-monitor/releases">Ubuntu and Debian, .deb <i data-size></i></a><a data-dl="appimage" href="https://github.com/xStanler/agent-monitor/releases">Others, .AppImage <i data-size></i></a><p>Make the AppImage executable before you open it.</p></div>
+    </div>
+    <div class="cmds">
+      <h3>Or install it from a terminal</h3>
+      <p>The command downloads the newest version, checks that it arrived intact and installs it. <a href="https://github.com/xStanler/agent-monitor/tree/main/site">Read the scripts</a></p>
+      <div class="cmd"><b>Windows, in PowerShell</b><code>irm https://xstanler.github.io/agent-monitor/install.ps1 | iex</code><button type="button" data-copy>Copy</button></div>
+      <div class="cmd"><b>macOS and Linux</b><code>curl -fsSL https://xstanler.github.io/agent-monitor/install.sh | sh</code><button type="button" data-copy>Copy</button></div>
+    </div>
+    <p class="connect">The warnings appear because the app has no paid certificate. After it opens, press Connect. That adds two entries to Claude Code's settings, after saving a backup, so you can answer its prompts. Other agents need no setup.</p>
+  </section>
+</main>
+<footer><p>Made by Stanisław Chmielewski. MIT license. An independent project, not made or endorsed by the makers of these agents.</p><p><a href="../supergraphic/">See the other design of this page</a></p></footer>
+<script src="../shared/download.js" defer></script>
+<script src="page.js" defer></script>
+</body>
+</html>

@@ -19,6 +19,11 @@ The apps are not signed with a paid certificate, so Windows and macOS warn you t
 | macOS, Intel | `AgentMonitor-…-mac-x64.dmg` | Same as above |
 | Linux | `.deb`, `.AppImage` or `.tar.gz` | Ubuntu 24.04 and newer: use the `.deb`. AppImage: make it executable first (`chmod +x`) |
 
+Or install it from a terminal. The script downloads the newest version, checks it against its SHA-256 sum and installs it:
+
+    irm https://xstanler.github.io/agent-monitor/install.ps1 | iex            Windows, in PowerShell
+    curl -fsSL https://xstanler.github.io/agent-monitor/install.sh | sh       macOS and Linux
+
 For Claude Code, press **Connect** in the app. This adds a status line and a permission hook to Claude Code's
 `settings.json`, after saving a backup. You can disconnect in Settings. Without it you still see your agents,
 but can't answer permission prompts or see plan limits. Your own status line is never replaced.
