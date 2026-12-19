@@ -10,6 +10,8 @@ const { focusTerminal } = require('./focus-terminal');
 const { startSession, listTerminals } = require('./new-session');
 const { allAgents, watchAgents, installedAgents } = require('./agents');
 const claudeHooks = require('./hooks-install');
+const agentHooks = require('./agent-connect').create();
+const { createStatus } = require('./agent-status');
 const { startForegroundWatch } = require('./foreground');
 const APP_DIR = path.join(__dirname, '..');
 const { sendInput } = require('./send-input');
@@ -263,12 +265,13 @@ async function collectTick() {
 // sizes from the statusline, and permission prompts waiting in the approval server.
 let baseState = null;
 let others = null;   // agents other than Claude Code, see agents.js
+const status = createStatus({ owner: (pid) => (others ? others.owner(pid) : 0), refresh: () => (others ? others.refresh() : Promise.resolve()), onChange: () => publishState() });
 const CLAUDE = { id: 'claude', name: 'Claude Code' };
 const NEEDS_KINDS = ['question', 'permission', 'input', 'asked'];
 const ASK_FRESH_MS = 30 * 60 * 1000;   // an unanswered closing question stops asking for attention after this
 const dismissedAsks = new Map();       // sessionId -> `since` of the turn that was answered or set aside
 function enrich(base) {
-  const state = { ...base, sessions: [...base.sessions.map((s) => ({ ...s, agent: CLAUDE })), ...(others ? others.sessions().map((s) => ({ ...s })) : [])] };
+  const state = { ...base, sessions: [...base.sessions.map((s) => ({ ...s, agent: CLAUDE })), ...(others ? others.sessions().map((s) => ({ ...status.merge(s) })) : [])] };
   state.limits = readLimits();
   state.burn = burn.snapshot(Date.now(), state.limits);
   const pending = approvals ? approvals.list().map(({ input, ...rest }) => rest) : [];
@@ -276,10 +279,10 @@ function enrich(base) {
   for (const s of state.sessions) {
     const snap = readStatuslineSnapshot(s.id);
     const size = snap?.context?.size;
-    if (size && size > 0) {
+    if (size && size > 0 && s.context) {
       s.context = { ...s.context, limit: size, pct: Math.min(100, Math.round((s.context.tokens / size) * 100)) };
     }
-    const req = pending.find((p) => p.sessionId === s.id);
+    const req = pending.find((p) => (p.agent === CLAUDE.id ? p.sessionId === s.id : s.pid && p.agent === s.agent.id && status.pidOf(p.agent, p.sessionId) === s.pid));
     if (req) {
       s.state = req.questions
         ? { kind: 'question', label: 'Has a question', detail: req.questions[0].question, from: req.agentType || null, approvalId: req.id }
@@ -287,12 +290,14 @@ function enrich(base) {
     } else if (s.ask && Date.now() - s.since < ASK_FRESH_MS && dismissedAsks.get(s.id) !== s.since) {
       s.state = { kind: 'asked', label: 'Asked you something', detail: s.ask, from: null };
     }
-    s.canReply = s.status === 'idle' && !req;
+    s.canReply = s.agent.id === CLAUDE.id && s.status === 'idle' && !req;
     s.needsYou = NEEDS_KINDS.includes(s.state.kind);
   }
   const rank = { question: 0, permission: 0, input: 1, asked: 1, working: 2, running: 3, idle: 4 };
   state.sessions.sort((a, b) => (rank[a.state.kind] - rank[b.state.kind]) || (b.lastTs - a.lastTs));
-  state.counts = { ...state.counts, sessions: state.sessions.length, needsYou: state.sessions.filter((s) => s.needsYou).length };
+  const more = state.sessions.filter((s) => s.agent.id !== CLAUDE.id);
+  state.counts = { ...state.counts, working: state.counts.working + more.filter((s) => s.state.kind === 'working').length,
+    subagents: state.counts.subagents + more.reduce((n, s) => n + s.subagents.length, 0), sessions: state.sessions.length, needsYou: state.sessions.filter((s) => s.needsYou).length };
   return state;
 }
 function publishState() {
@@ -316,6 +321,7 @@ async function startApprovals() {
   if (approvals || !settings.approvalsEnabled) return;
   approvals = new ApprovalServer();
   approvals.on('change', publishState);
+  approvals.onReport = (r) => status.report(r);
   try { await approvals.start({ waitSeconds: settings.approvalWaitSeconds }); }
   catch (e) { console.error('approval server failed', e); approvals = null; }
 }
@@ -448,7 +454,7 @@ ipcMain.handle('settings:set', (_e, patch) => { applySettings(patch || {}); retu
 ipcMain.handle('state:get', () => lastState);
 ipcMain.handle('detail:get', (_e, sessionId, agentId) => {
   const s = lastState?.sessions.find((x) => x.id === sessionId);
-  if (s && s.agent.id !== CLAUDE.id) return { sessionId, agentId: null, kind: 'session', session: s, subagent: null, model: null, context: null, tokens: null, events: [], now: Date.now() };
+  if (s && s.agent.id !== CLAUDE.id) return { sessionId, agentId: null, kind: 'session', session: s, subagent: null, model: null, context: null, tokens: null, events: status.events(s.pid), now: Date.now() };
   const d = collector.detail(sessionId, agentId || null, settings);
   if (d && s) {
     d.session = s;   // enriched: approvals, exact context size
@@ -473,6 +479,10 @@ ipcMain.handle('session:folders', () => {
 // Connection to Claude Code: entries in its settings.json, made only when the user asks.
 ipcMain.handle('connect:status', () => claudeHooks.status());
 ipcMain.handle('connect:set', (_e, on) => (on ? claudeHooks.install({ statusLine: true, permission: true }) : claudeHooks.uninstall()));
+// The same for other agents, one by one.
+const connectable = async () => agentHooks.list((await installedAgents(settings.otherAgents)).map((a) => a.id));
+ipcMain.handle('connect:agents', connectable);
+ipcMain.handle('connect:agent', async (_e, id, on) => ({ ...agentHooks.set(id, !!on), list: await connectable() }));
 ipcMain.handle('session:agents', async () => ({ list: await installedAgents(settings.otherAgents), last: settings.lastAgent || 'claude' }));
 ipcMain.handle('session:terminals', () => listTerminals());
 ipcMain.handle('session:browse', async (_e, from) => {
@@ -507,7 +517,7 @@ app.whenReady().then(() => {
   removeStrayShortcut();
   registerShortcut();
   applyOpenAtLogin();
-  if (app.isPackaged) claudeHooks.refresh();   // after an update; touches only what is already connected
+  if (app.isPackaged) { claudeHooks.refresh(); agentHooks.refresh(); }   // after an update; touches only what is already connected
   startWatcher();
   others = watchAgents({ agents: () => allAgents(settings.otherAgents), onChange: publishState });
   startApprovals();

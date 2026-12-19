@@ -1,5 +1,6 @@
 'use strict';
-// Local HTTP endpoint that the PermissionRequest hook (hooks/permission-request.js) talks to.
+// Local HTTP endpoint that the PermissionRequest hook (hooks/permission-request.js) and the hooks of other
+// agents (hooks/agent-hook.js, hooks/opencode-plugin.mjs) talk to. POST /event only reports what an agent does.
 // Each hook call is one long-held POST /permission; it is answered when the user decides in the
 // app, when waitSeconds runs out ('terminal'), or dropped when the hook goes away.
 const http = require('http');
@@ -51,6 +52,7 @@ class ApprovalServer extends EventEmitter {
     this.token = null;
     this.port = 0;
     this.waitSeconds = 90;
+    this.onReport = null;   // async (report) => {}: what agents other than Claude Code say about themselves
   }
 
   start({ waitSeconds = 90 } = {}) {
@@ -135,7 +137,7 @@ class ApprovalServer extends EventEmitter {
     const ok = typeof token === 'string' && token.length === this.token.length &&
       crypto.timingSafeEqual(Buffer.from(token), Buffer.from(this.token));
     if (!ok) { res.writeHead(403).end(); return; }
-    if (req.method !== 'POST' || req.url !== '/permission') { res.writeHead(404).end(); return; }
+    if (req.method !== 'POST' || !['/permission', '/event'].includes(req.url)) { res.writeHead(404).end(); return; }
 
     let size = 0;
     const chunks = [];
@@ -148,9 +150,13 @@ class ApprovalServer extends EventEmitter {
       if (res.writableEnded) return;
       let body;
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { res.writeHead(400).end(); return; }
+      const done = () => { if (!res.writableEnded && !res.destroyed) res.writeHead(200, { 'content-type': 'application/json' }).end('{}'); };
+      if (req.url === '/event') { Promise.resolve(this.onReport?.(body)).then(done, done); return; }
+      if (body.agent && this.onReport) Promise.resolve(this.onReport({ agent: body.agent, event: body.event, at: body.at, pid: body.pid, payload: body })).catch(() => {});
       const id = crypto.randomUUID();
       const info = {
         id,
+        agent: body.agent || 'claude',
         sessionId: body.session_id || null,
         agentId: body.agent_id || null,
         agentType: body.agent_type || null,
@@ -162,9 +168,9 @@ class ApprovalServer extends EventEmitter {
         questions: body.tool_name === 'AskUserQuestion' && body.tool_input?.questions?.length ? body.tool_input.questions : null,
         canAllowAlways: Array.isArray(body.permission_suggestions) && body.permission_suggestions.length > 0,
         createdAt: Date.now(),
-        expiresAt: Date.now() + this.waitSeconds * 1000,
+        expiresAt: body.open ? null : Date.now() + this.waitSeconds * 1000,   // open: the agent shows its own prompt at the same time
       };
-      const timer = setTimeout(() => this._finish(id, { decision: 'terminal' }), this.waitSeconds * 1000);
+      const timer = body.open ? null : setTimeout(() => this._finish(id, { decision: 'terminal' }), this.waitSeconds * 1000);
       this.pending.set(id, { info, res, timer, suggestions: body.permission_suggestions });
       // The hook went away (killed, timed out, or the prompt was handled elsewhere): drop it.
       res.on('close', () => {
@@ -180,4 +186,4 @@ class ApprovalServer extends EventEmitter {
   }
 }
 
-module.exports = { ApprovalServer };
+module.exports = { ApprovalServer, summarize, clip };

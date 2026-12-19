@@ -127,7 +127,7 @@ async function foldersOf(pids) {
 
 /** Keeps `sessions()` up to date. @param {{ agents?: () => object[], onChange?: () => void }} opts */
 function watchAgents({ agents = () => AGENTS, onChange = () => {} } = {}) {
-  let list = [], timer = null, child = null, stopped = false;
+  let list = [], timer = null, child = null, stopped = false, parents = new Map(), waiters = [];
   const started = new Map();   // "ps" counts whole seconds back from now: keep the first answer
   async function take(procs) {
     const found = findSessions(procs, agents());
@@ -138,11 +138,14 @@ function watchAgents({ agents = () => AGENTS, onChange = () => {} } = {}) {
       return toSession({ ...f, started: started.get(key), cwd: dirs.get(f.pid) });
     });
     for (const k of started.keys()) if (!next.some((s) => s.id === k)) started.delete(k);
+    parents = new Map(procs.map((p) => [p.pid, p.ppid]));
     const changed = JSON.stringify(next) !== JSON.stringify(list);
     list = next;
     if (changed && !stopped) onChange();
+    for (const w of waiters.splice(0)) w();
   }
   async function poll() {
+    clearTimeout(timer);
     const r = await run('ps', ['-axo', 'pid=,ppid=,tty=,etime=,args=']);
     if (r.ok) await take(parsePs(r.stdout));
     if (!stopped) timer = setTimeout(poll, POLL_MS);
@@ -150,7 +153,8 @@ function watchAgents({ agents = () => AGENTS, onChange = () => {} } = {}) {
   function startHelper() {
     const script = path.join(__dirname, 'agents.ps1').replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');   // PowerShell can't read inside the packaged app's archive
     child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, String(process.pid), String(POLL_MS),
-      [...agents().map((a) => a.bin), 'node', 'bun', 'deno', 'py', 'python', 'python3'].join(',')], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+      [...agents().map((a) => a.bin), 'node', 'bun', 'deno', 'py', 'python', 'python3'].join(',')], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    child.stdin.on('error', () => {});
     let buf = '';
     child.stdout.setEncoding('utf8').on('data', (d) => {
       buf += d;
@@ -165,6 +169,19 @@ function watchAgents({ agents = () => AGENTS, onChange = () => {} } = {}) {
   start();
   return {
     sessions: () => list,
+    /** The session a program was started by (a hook, the shell around it), or 0. */
+    owner(pid) {
+      const seen = new Set();
+      for (let p = pid; p && !seen.has(p); p = parents.get(p)) { if (list.some((s) => s.pid === p)) return p; seen.add(p); }
+      return 0;
+    },
+    /** Looks again now instead of at the next turn. */
+    refresh: () => new Promise((resolve) => {
+      waiters.push(resolve);
+      setTimeout(resolve, 2200);
+      if (waiters.length > 1) return;
+      if (process.platform !== 'win32') poll(); else if (child) child.stdin.write('\n');
+    }),
     restart() { if (child) child.kill(); },   // the list of commands changed; "close" starts it again
     stop() { stopped = true; clearTimeout(timer); if (child) child.kill(); },
   };

@@ -1,6 +1,6 @@
 # Agent Monitor
 
-See the coding agents running in your terminals, and answer Claude Code, without switching windows.
+See the coding agents running in your terminals, and answer them, without switching windows.
 For Windows, macOS and Linux. [Website](https://xstanler.github.io/agent-monitor/)
 
 ![Main window](docs/main.png)
@@ -30,14 +30,23 @@ but can't answer permission prompts or see plan limits. Your own status line is 
 
 ## Supported agents
 
-| | Claude Code | Other agents |
-|---|---|---|
-| See that it runs, and since when | yes | yes |
-| Folder | yes | macOS, Linux |
-| Bring its terminal to the front | yes | yes |
-| Start it from New session | yes | yes |
-| Current tool, subagents, model, context, tokens | yes | not yet |
-| Answer it from the app, notifications | yes | not yet |
+| | Claude Code | Codex, OpenCode | Gemini CLI, Copilot CLI, Antigravity | Others |
+|---|---|---|---|---|
+| See that it runs, and since when | yes | yes | yes | yes |
+| Bring its terminal to the front, start it from New session | yes | yes | yes | yes |
+| What it is doing, notifications | yes | when connected | when connected | no |
+| Answer permission prompts from the app | when connected | when connected | shown, answered in the terminal | no |
+| Answer questions from the app | when connected | OpenCode | no | no |
+| Context, tokens, plan limits, replies to an idle agent | yes | no | no | no |
+
+Connect an agent under Settings, Other agents. That adds hooks to its own settings (`~/.codex/hooks.json`,
+`~/.gemini/settings.json`, `~/.gemini/config/hooks.json`, `~/.copilot/hooks/agent-monitor.json`) or, for OpenCode, a plugin in
+`~/.config/opencode/plugins`. Files that exist are backed up first, and Disconnect takes out only what was added. Nothing is
+allowed or denied without your click. Codex asks you to trust the new hooks the next time it starts.
+The OpenCode plugin is for OpenCode 1.
+
+Tested on Windows with Codex 0.179, OpenCode 1.19, Gemini CLI 0.74 and Copilot CLI 1.0.129. The Antigravity connection follows its
+documentation and has not been tried with the real program.
 
 Other agents are found by the name of their program: Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI,
 Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. Add the command of any other agent in
@@ -94,7 +103,7 @@ macOS and Linux support is new and has had little testing. Please
 Claude Code's data is read from `~/.claude` (or `CLAUDE_CONFIG_DIR`) on your computer. The app sends nothing anywhere.
 It reads session files and transcripts for status and token counts, and the list of running programs to find other agents. Its own files are in `~/.claude/agent-dock`.
 
-Permission prompts reach the app through a local connection that only programs with its secret token can use.
+Permission prompts and what connected agents report reach the app through a local connection that only programs with its secret token can use.
 If the app isn't running, or you don't answer within 90 seconds (Settings), the normal prompt appears in the terminal.
 
 Context % is measured against 200k tokens, or 1M when a session goes past that. With Connect on, it uses the exact size.

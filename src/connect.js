@@ -32,3 +32,26 @@
   $('btn-settings').addEventListener('click', load);
   load();
 })();
+
+// Settings, Other agents: the ones on this computer that can be connected.
+(() => {
+  const { esc } = window.UI;
+  const api = window.dock, el = document.getElementById('agent-list');
+  const what = (a) => (a.error ? `Could not read its settings. ${a.error}`
+    : !a.on ? 'Not connected. Only shown as running.'
+    : (a.answers ? 'Connected. Its permission prompts can be answered here.' : 'Connected. Its permission prompts are shown here and answered in the terminal.') + (a.note ? ` ${a.note}.` : ''));
+  function show(list, failed = {}) {
+    el.innerHTML = list.map((a) => `<div class="agent-row"><div><b>${esc(a.name)}</b><p class="connect-state">${esc(failed[a.id] || what(a))}</p></div>
+      <button class="btn" data-agent="${esc(a.id)}" data-on="${a.on ? '' : '1'}" type="button"${a.error ? ' disabled' : ''}>${a.on ? 'Disconnect' : 'Connect'}</button></div>`).join('')
+      || '<p class="connect-state">Codex, Gemini CLI, Antigravity, Copilot CLI and OpenCode appear here when they are installed.</p>';
+  }
+  const load = async () => show(await api.connectAgents());
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-agent]');
+    if (!b) return;
+    b.disabled = true;
+    const r = await api.connectAgent(b.dataset.agent, !!b.dataset.on);
+    show(r.list, r.ok ? {} : { [b.dataset.agent]: `Nothing was changed. ${r.error}` });
+  });
+  document.getElementById('btn-settings').addEventListener('click', load);
+})();

@@ -4,6 +4,7 @@
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
+const { closingQuestion } = require('./closing-question');
 const os = require('os');
 
 const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
@@ -394,7 +395,7 @@ class Collector {
         since: s.statusUpdatedAt || s.updatedAt || s.startedAt || 0,
         startedAt: s.startedAt || 0,
         state: stateOf(s.status, t, runningSubs),
-        ask: s.status === 'idle' ? closingQuestion(t) : '',
+        ask: s.status === 'idle' && t?.ended ? closingQuestion(t.lastText) : '',
         model: t?.model || null,
         context: this.contextOf(t, settings),
         tokens: { ...tokens, total: total(tokens) },
@@ -431,12 +432,6 @@ class Collector {
   }
 }
 
-// The last paragraph of Claude's final message, when it asks something.
-function closingQuestion(t) {
-  if (!t || !t.ended) return '';
-  const last = t.lastText.split(/\n\s*\n/).filter((p) => p.trim()).pop() || '';
-  return /\?(?=[\s"')\]*_]|$)/.test(last) ? last.trim() : '';
-}
 
 // What a session is doing right now, in words. Permission prompts raised by a subagent
 // put the parent session into "waiting", so pending tool calls of running subagents count too.

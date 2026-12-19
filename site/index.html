@@ -15,7 +15,7 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Agent Monitor. See every coding agent you have running">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "SoftwareApplication", "@id": "https://xstanler.github.io/agent-monitor/#app", "name": "Agent Monitor", "url": "https://xstanler.github.io/agent-monitor/", "description": "Free desktop app that shows every coding agent running in your terminals: Claude Code, Codex, Gemini CLI, Copilot CLI, OpenCode, Aider and more. Answer Claude Code prompts without switching windows. Windows, macOS and Linux.", "applicationCategory": "DeveloperApplication", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "license": "https://opensource.org/license/mit", "downloadUrl": "https://xstanler.github.io/agent-monitor/#download", "image": "https://xstanler.github.io/agent-monitor/shared/og.png", "author": {"@type": "Person", "name": "Stanisław Chmielewski", "url": "https://github.com/xStanler"}, "sameAs": "https://github.com/xStanler/agent-monitor"}, {"@type": "WebSite", "name": "Agent Monitor", "url": "https://xstanler.github.io/agent-monitor/"}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What is Agent Monitor?", "acceptedAnswer": {"@type": "Answer", "text": "Agent Monitor is a free, open source desktop app for people who run AI coding agents in a terminal. A small floating window lists every agent that is running, and a larger window shows what Claude Code is doing."}}, {"@type": "Question", "name": "How do I see all my Claude Code sessions in one place?", "acceptedAnswer": {"@type": "Answer", "text": "Start Agent Monitor while Claude Code runs in any terminal. Every session and subagent appears by itself, with its current tool, model, context use and tokens. Nothing has to be set up for that."}}, {"@type": "Question", "name": "Can I approve Claude Code permission prompts without opening the terminal?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Press Connect once, and permission prompts and questions appear in the window with the full command. You can allow, deny or answer there, or leave it for the terminal."}}, {"@type": "Question", "name": "Which coding agents does it find?", "acceptedAnswer": {"@type": "Answer", "text": "Claude Code, Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. You can add the command of any other agent in Settings."}}, {"@type": "Question", "name": "Does it send my code or prompts anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No. It reads files and the list of running programs on your own computer. It has no account and no tracking."}}, {"@type": "Question", "name": "What does it cost?", "acceptedAnswer": {"@type": "Answer", "text": "Nothing. It is open source under the MIT license."}}]}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "SoftwareApplication", "@id": "https://xstanler.github.io/agent-monitor/#app", "name": "Agent Monitor", "url": "https://xstanler.github.io/agent-monitor/", "description": "Free desktop app that shows every coding agent running in your terminals: Claude Code, Codex, Gemini CLI, Copilot CLI, OpenCode, Aider and more. Answer their permission prompts without switching windows. Windows, macOS and Linux.", "applicationCategory": "DeveloperApplication", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "license": "https://opensource.org/license/mit", "downloadUrl": "https://xstanler.github.io/agent-monitor/#download", "image": "https://xstanler.github.io/agent-monitor/shared/og.png", "author": {"@type": "Person", "name": "Stanisław Chmielewski", "url": "https://github.com/xStanler"}, "sameAs": "https://github.com/xStanler/agent-monitor"}, {"@type": "WebSite", "name": "Agent Monitor", "url": "https://xstanler.github.io/agent-monitor/"}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What is Agent Monitor?", "acceptedAnswer": {"@type": "Answer", "text": "Agent Monitor is a free, open source desktop app for people who run AI coding agents in a terminal. A small floating window lists every agent that is running, and a larger window shows what they are doing."}}, {"@type": "Question", "name": "How do I see all my Claude Code sessions in one place?", "acceptedAnswer": {"@type": "Answer", "text": "Start Agent Monitor while Claude Code runs in any terminal. Every session and subagent appears by itself, with its current tool, model, context use and tokens. Nothing has to be set up for that."}}, {"@type": "Question", "name": "Can I approve permission prompts without opening the terminal?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, for Claude Code, Codex and OpenCode. Press Connect once, and their permission prompts appear in the window with the full command. You can allow or deny there, or leave it for the terminal. Prompts from Gemini CLI and Copilot CLI are shown too, and answered in their terminal."}}, {"@type": "Question", "name": "Which coding agents does it find?", "acceptedAnswer": {"@type": "Answer", "text": "Claude Code, Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. You can add the command of any other agent in Settings."}}, {"@type": "Question", "name": "Does it send my code or prompts anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No. It reads files and the list of running programs on your own computer, and connected agents report only to the app there. It has no account and no tracking."}}, {"@type": "Question", "name": "What does it cost?", "acceptedAnswer": {"@type": "Answer", "text": "Nothing. It is open source under the MIT license."}}]}]}</script>
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="Free app that shows the coding agents in your terminals in one floating window. Claude Code, Codex, Gemini CLI and more, on Windows, macOS and Linux.">
 <script src="shared/theme.js"></script>
@@ -40,7 +40,7 @@
     </div>
     <div class="pitch">
       <h1>See every coding agent you have running</h1>
-      <p>Agent Monitor is a small floating window for the agents in your terminals: Claude Code, Codex, Gemini CLI, Aider and others. When Claude Code needs an answer, you give it there.</p>
+      <p>Agent Monitor is a small floating window for the agents in your terminals: Claude Code, Codex, Gemini CLI, Aider and others. When one needs an answer, you give it there.</p>
       <div class="actions"><a class="btn" data-dl-main href="#download">Download</a><a class="quiet" href="https://github.com/xStanler/agent-monitor">Source on GitHub</a></div>
     </div>
   </section>
@@ -48,11 +48,11 @@
   <svg class="line" id="line" aria-hidden="true"></svg>
 
   <section class="body" id="answer">
-    <h2>Answer Claude Code from where you are</h2>
+    <h2>Answer agents from where you are</h2>
     <ul class="ways">
       <li><h3>Allow or deny a command</h3><p>You read the full command first.</p></li>
-      <li><h3>Pick an option</h3><p>Or write your own answer to Claude's question.</p></li>
-      <li><h3>Send the next message</h3><p>It is typed into the agent's own terminal.</p></li>
+      <li><h3>Pick an option</h3><p>Or write your own answer to its question.</p></li>
+      <li><h3>Send the next message</h3><p>It is typed into Claude Code's own terminal.</p></li>
       <li><h3>Open the right terminal</h3><p>Click an agent and its terminal comes to the front.</p></li>
     </ul>
   </section>
@@ -65,16 +65,16 @@
   <section class="body" id="agents">
     <h2>Which agents it knows</h2>
     <div class="scroll" tabindex="0" role="region" aria-label="Supported agents table"><table class="who">
-      <thead><tr><td></td><th scope="col">Claude Code</th><th scope="col">Other agents</th></tr></thead>
+      <thead><tr><td></td><th scope="col">Claude Code</th><th scope="col">Codex, OpenCode</th><th scope="col">Gemini CLI, Copilot CLI, Antigravity</th><th scope="col">Others</th></tr></thead>
       <tbody>
-        <tr><th scope="row">See that it runs, and since when</th><td>Yes</td><td>Yes</td></tr>
-        <tr><th scope="row">Bring its terminal to the front</th><td>Yes</td><td>Yes</td></tr>
-        <tr><th scope="row">Start it in a new terminal</th><td>Yes</td><td>Yes</td></tr>
-        <tr><th scope="row">See what it is doing, its subagents and context</th><td>Yes</td><td>Not yet</td></tr>
-        <tr><th scope="row">Answer it from the window</th><td>Yes</td><td>Not yet</td></tr>
+        <tr><th scope="row">See that it runs, and since when</th><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Open its terminal, or start it in a new one</th><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">See what it is doing</th><td>Yes</td><td>Yes</td><td>Yes</td><td>No</td></tr>
+        <tr><th scope="row">Allow or deny from the window</th><td>Yes</td><td>Yes</td><td>Shown, answered in the terminal</td><td>No</td></tr>
+        <tr><th scope="row">Context and tokens</th><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
       </tbody>
     </table></div>
-    <p class="note">Found by name: Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. You can add the command of any other agent in Settings.</p>
+    <p class="note">Codex, OpenCode, Gemini CLI, Copilot CLI and Antigravity show more after you press Connect for them in Settings. Found by name: Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. You can add the command of any other agent in Settings.</p>
   </section>
 
   <section class="body" id="works">
@@ -82,7 +82,7 @@
     <div class="scroll" tabindex="0" role="region" aria-label="Compatibility table"><table>
       <thead><tr><td></td><th scope="col">Windows</th><th scope="col">macOS</th><th scope="col">Linux</th></tr></thead>
       <tbody>
-        <tr><th scope="row">See agents, answer Claude Code</th><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">See agents, answer them</th><td>Yes</td><td>Yes</td><td>Yes</td></tr>
         <tr><th scope="row">Hide behind fullscreen apps</th><td>Yes</td><td>Yes</td><td>X11 only</td></tr>
         <tr><th scope="row">Open an agent's terminal</th><td>Windows Terminal, VS Code</td><td>Ghostty, iTerm2, Terminal</td><td>X11 only</td></tr>
         <tr><th scope="row">Type a reply to idle Claude Code</th><td>Yes</td><td>Ghostty, iTerm2, Terminal, tmux, WezTerm, kitty</td><td>tmux, WezTerm, kitty</td></tr>
@@ -114,17 +114,17 @@
         <div><dt>macOS</dt><dd>Open it once, then go to System Settings, Privacy &amp; Security, Open Anyway</dd></div>
         <div><dt>Linux</dt><dd>Make the AppImage executable. The .deb needs nothing</dd></div>
       </dl>
-      <p>Then press Connect in the app. It adds two entries to Claude Code's settings, after saving a backup, so you can answer its prompts. Other agents need no setup.</p>
+      <p>Then press Connect in the app. It adds two entries to Claude Code's settings, after saving a backup, so you can answer its prompts. Codex, OpenCode, Gemini CLI and others have their own Connect button in Settings.</p>
     </div>
   </section>
   <section class="body" id="questions">
     <h2>Questions</h2>
     <div class="qa">
-      <div><h3>What is Agent Monitor?</h3><p>Agent Monitor is a free, open source desktop app for people who run AI coding agents in a terminal. A small floating window lists every agent that is running, and a larger window shows what Claude Code is doing.</p></div>
+      <div><h3>What is Agent Monitor?</h3><p>Agent Monitor is a free, open source desktop app for people who run AI coding agents in a terminal. A small floating window lists every agent that is running, and a larger window shows what they are doing.</p></div>
       <div><h3>How do I see all my Claude Code sessions in one place?</h3><p>Start Agent Monitor while Claude Code runs in any terminal. Every session and subagent appears by itself, with its current tool, model, context use and tokens. Nothing has to be set up for that.</p></div>
-      <div><h3>Can I approve Claude Code permission prompts without opening the terminal?</h3><p>Yes. Press Connect once, and permission prompts and questions appear in the window with the full command. You can allow, deny or answer there, or leave it for the terminal.</p></div>
+      <div><h3>Can I approve permission prompts without opening the terminal?</h3><p>Yes, for Claude Code, Codex and OpenCode. Press Connect once, and their permission prompts appear in the window with the full command. You can allow or deny there, or leave it for the terminal. Prompts from Gemini CLI and Copilot CLI are shown too, and answered in their terminal.</p></div>
       <div><h3>Which coding agents does it find?</h3><p>Claude Code, Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. You can add the command of any other agent in Settings.</p></div>
-      <div><h3>Does it send my code or prompts anywhere?</h3><p>No. It reads files and the list of running programs on your own computer. It has no account and no tracking.</p></div>
+      <div><h3>Does it send my code or prompts anywhere?</h3><p>No. It reads files and the list of running programs on your own computer, and connected agents report only to the app there. It has no account and no tracking.</p></div>
       <div><h3>What does it cost?</h3><p>Nothing. It is open source under the MIT license.</p></div>
     </div>
   </section>

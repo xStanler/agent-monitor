@@ -18,6 +18,7 @@
     return t ? `<div class="ans-note${notes.has(id) ? ' bad' : ''}">${esc(t)}</div>` : '';
   };
   const left = (req) => {
+    if (!req.expiresAt) return '';
     const s = Math.max(0, Math.round((req.expiresAt - Date.now()) / 1000));
     return `Back to the terminal in ${s}s`;
   };
@@ -66,7 +67,7 @@
   function html(s, state, { alwaysReply = false, showAsk = false } = {}) {
     const req = (state.approvals || []).find((r) => r.id === s.state.approvalId);
     if (req) { known.set(req.id, req); return req.questions ? questionHtml(req) : permissionHtml(req); }
-    if (s.state.kind === 'asked' || (alwaysReply && s.canReply)) return replyHtml(s, showAsk);
+    if (s.canReply && (alwaysReply || s.state.kind === 'asked')) return replyHtml(s, showAsk);
     return '';
   }
   const known = new Map();

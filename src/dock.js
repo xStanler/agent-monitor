@@ -16,14 +16,14 @@ function stateLine(s, form) {
 
 // Only running subagents are shown here; finished ones live in the dashboard.
 function subNode(a) {
-  const lvl = ctxLevel(a.context.pct);
+  const lvl = a.context ? ctxLevel(a.context.pct) : '';
   const act = a.activity
     ? `${esc(a.activity.name)}${a.activity.detail ? ': <span class="detail">' + esc(a.activity.detail) + '</span>' : ''}`
     : 'Thinking';
   return `<li class="sub" title="${esc(a.description)}">
     <div class="row"><span class="dot working"></span><span class="stype">${esc(a.type)}</span><span class="sdesc">${esc(a.description)}</span>
       ${a.model ? `<span class="model">${esc(model(a.model))}</span>` : ''}
-      <span class="ctx ${lvl}">${a.context.pct}%</span></div>
+      ${a.context ? `<span class="ctx ${lvl}">${a.context.pct}%</span>` : ''}</div>
     <div class="sact">${act}</div>
   </li>`;
 }

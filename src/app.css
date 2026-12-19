@@ -313,3 +313,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 #connect p, .connect-state { font-size: 13px; line-height: 20px; color: var(--text-2); }
 #connect .btn { flex: none; }
 .connect-state { margin-bottom: 8px; }
+.agent-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.agent-row + .agent-row { margin-top: 16px; }
+.agent-row b { font-weight: 500; }
+.agent-row .connect-state { margin: 4px 0 0; }
+.agent-row .btn { flex: none; }

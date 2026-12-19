@@ -85,7 +85,7 @@ function subNode(s, a) {
     <span class="dot ${a.running ? 'working' : 'done'}"></span>
     <div class="n-body"><div class="n-line">
       <span class="a-type">${esc(a.type)}</span><span class="a-desc">${esc(a.description)}</span>
-      <span class="a-pct num ${a.running ? ctxLevel(a.context.pct) : ''}">${a.running ? a.context.pct + '%' : esc(model(a.model))}</span>
+      <span class="a-pct num ${a.running && a.context ? ctxLevel(a.context.pct) : ''}">${a.running ? (a.context ? a.context.pct + '%' : '') : esc(model(a.model))}</span>
     </div></div>
   </div>`;
 }
@@ -237,7 +237,8 @@ function detailHtml(d) {
   const head = `<header class="d-head"><div class="d-title"><h1><span class="dot ${dot}"></span><span class="t">${esc(title)}</span></h1>
       <div class="d-meta">${meta}</div></div>${actions}</header>
     ${nowBlock(d)}`;
-  if (!d.context) return [head, `<p class="lim-note">Agent Monitor can see that ${esc(s.agent.name)} is running, but not what it is doing. Open its terminal to answer it.</p>`];
+  if (!d.context) return [head, s.connected ? activityHtml(d)
+    : `<p class="lim-note">Agent Monitor can see that ${esc(s.agent.name)} is running, but not what it is doing. If it can be connected, it is listed in Settings under Other agents.</p>`];
   const lvl = ctxLevel(d.context.pct);
   const t = d.tokens;
 
@@ -258,6 +259,12 @@ function detailHtml(d) {
         ${d.task.length > 400 ? `<button class="link" data-task type="button">${taskOpen ? 'Show less' : 'Show all'}</button>` : ''}</section>`
     : '';
 
+  return [head, `${figures}
+    ${task}
+    ${activityHtml(d)}`];
+}
+
+function activityHtml(d) {
   const items = d.events.map((e) => {
     if (e.kind === 'tool') {
       const cls = e.running ? 'running' : e.error ? 'error' : '';
@@ -268,13 +275,10 @@ function detailHtml(d) {
     }
     const you = e.kind === 'prompt';
     return `<li class="${you ? 'you' : ''}"><span class="t num">${clock(e.ts)}</span><span class="bar-marker"></span>
-      <div class="body"><div class="who">${you ? (d.kind === 'subagent' ? 'Task' : 'You') : 'Claude'}</div><div class="msg">${esc(e.text)}</div></div><span></span></li>`;
+      <div class="body"><div class="who">${you ? (d.kind === 'subagent' ? 'Task' : 'You') : esc(d.session?.agent.id === 'claude' ? 'Claude' : d.session?.agent.name || 'Agent')}</div><div class="msg">${esc(e.text)}</div></div><span></span></li>`;
   }).join('');
 
-  return [head,
-  `${figures}
-    ${task}
-    <section class="block"><h2>Activity</h2>${items ? `<ol class="tl">${items}</ol>` : '<p class="ov-sub">Nothing recorded yet</p>'}</section>`];
+  return `<section class="block"><h2>Activity</h2>${items ? `<ol class="tl">${items}</ol>` : '<p class="ov-sub">Nothing recorded yet</p>'}</section>`;
 }
 
 window.Answer.bind(detailEl, () => { if (detail) refreshDetail(); });

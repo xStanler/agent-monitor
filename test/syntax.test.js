@@ -4,7 +4,7 @@ const { spawnSync } = require('child_process');
 const root = path.join(__dirname, '..');
 
 for (const dir of ['src', 'src/platform', 'hooks', 'tools']) {
-  for (const f of fs.readdirSync(path.join(root, dir)).filter((x) => x.endsWith('.js'))) {
+  for (const f of fs.readdirSync(path.join(root, dir)).filter((x) => /\.m?js$/.test(x))) {
     test(`${dir}/${f} parses`, () => {
       const r = spawnSync(process.execPath, ['--check', path.join(root, dir, f)], { encoding: 'utf8' });
       assert.equal(r.status, 0, r.stderr);

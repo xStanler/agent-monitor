@@ -33,7 +33,7 @@
   <section class="hero" id="hero">
     <div class="pitch">
       <h1>Keep every coding agent moving</h1>
-      <p>One small window for the agents in your terminals: Claude Code, Codex, Gemini CLI, Aider and others. When Claude Code stops to ask you something, you answer it there and it carries on.</p>
+      <p>One small window for the agents in your terminals: Claude Code, Codex, Gemini CLI, Aider and others. When one stops to ask you something, you answer it there and it carries on.</p>
       <div class="actions"><a class="btn" data-dl-main href="#download">Download</a><a href="https://github.com/xStanler/agent-monitor">Source on GitHub</a></div>
     </div>
     <svg class="tracks" viewBox="0 0 1600 900" preserveAspectRatio="xMaxYMax slice" role="group" aria-label="Agents drawn as tracks. Landing page has stopped and waits for your permission.">
@@ -57,11 +57,11 @@
   </section>
 
   <section class="field orange" id="answer">
-    <h2>Claude Code stops. You have four ways to get it going again</h2>
+    <h2>An agent stops. You have four ways to get it going again</h2>
     <ul>
       <li><b>Allow or deny</b><span>You read the full command before it runs</span></li>
-      <li><b>Pick an option</b><span>Or write your own answer to Claude's question</span></li>
-      <li><b>Send the next message</b><span>It is typed into the agent's own terminal</span></li>
+      <li><b>Pick an option</b><span>Or write your own answer to its question</span></li>
+      <li><b>Send the next message</b><span>It is typed into Claude Code's own terminal</span></li>
       <li><b>Go to the terminal</b><span>One click brings the right one to the front</span></li>
     </ul>
   </section>
@@ -74,22 +74,22 @@
   <section class="field blue" id="works">
     <h2>Which agents it knows</h2>
     <div class="scroll" tabindex="0" role="region" aria-label="Supported agents table"><table class="who">
-      <thead><tr><td></td><th scope="col">Claude Code</th><th scope="col">Other agents</th></tr></thead>
+      <thead><tr><td></td><th scope="col">Claude Code</th><th scope="col">Codex, OpenCode</th><th scope="col">Gemini CLI, Copilot CLI, Antigravity</th><th scope="col">Others</th></tr></thead>
       <tbody>
-        <tr><th scope="row">See that it runs, and since when</th><td>Yes</td><td>Yes</td></tr>
-        <tr><th scope="row">Bring its terminal to the front</th><td>Yes</td><td>Yes</td></tr>
-        <tr><th scope="row">Start it in a new terminal</th><td>Yes</td><td>Yes</td></tr>
-        <tr><th scope="row">See what it is doing, its subagents and context</th><td>Yes</td><td>Not yet</td></tr>
-        <tr><th scope="row">Answer it from the window</th><td>Yes</td><td>Not yet</td></tr>
+        <tr><th scope="row">See that it runs, and since when</th><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Open its terminal, or start it in a new one</th><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">See what it is doing</th><td>Yes</td><td>Yes</td><td>Yes</td><td>No</td></tr>
+        <tr><th scope="row">Allow or deny from the window</th><td>Yes</td><td>Yes</td><td>Shown, answered in the terminal</td><td>No</td></tr>
+        <tr><th scope="row">Context and tokens</th><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
       </tbody>
     </table></div>
-    <p class="note">Found by name: Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. You can add the command of any other agent in Settings.</p>
+    <p class="note">Codex, OpenCode, Gemini CLI, Copilot CLI and Antigravity show more after you press Connect for them in Settings. Found by name: Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. You can add the command of any other agent in Settings.</p>
     <div class="gap"></div>
     <h2>What works where</h2>
     <div class="scroll" tabindex="0" role="region" aria-label="Compatibility table"><table>
       <thead><tr><td></td><th scope="col">Windows</th><th scope="col">macOS</th><th scope="col">Linux</th></tr></thead>
       <tbody>
-        <tr><th scope="row">See agents, answer Claude Code</th><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">See agents, answer them</th><td>Yes</td><td>Yes</td><td>Yes</td></tr>
         <tr><th scope="row">Hide behind fullscreen apps</th><td>Yes</td><td>Yes</td><td>X11 only</td></tr>
         <tr><th scope="row">Open an agent's terminal</th><td>Windows Terminal, VS Code</td><td>Ghostty, iTerm2, Terminal</td><td>X11 only</td></tr>
         <tr><th scope="row">Type a reply to idle Claude Code</th><td>Yes</td><td>Ghostty, iTerm2, Terminal, tmux, WezTerm, kitty</td><td>tmux, WezTerm, kitty</td></tr>
@@ -112,16 +112,16 @@
       <div class="cmd"><b>Windows, in PowerShell</b><code>irm https://xstanler.github.io/agent-monitor/install.ps1 | iex</code><button type="button" data-copy>Copy</button></div>
       <div class="cmd"><b>macOS and Linux</b><code>curl -fsSL https://xstanler.github.io/agent-monitor/install.sh | sh</code><button type="button" data-copy>Copy</button></div>
     </div>
-    <p class="connect">The warnings appear because the app has no paid certificate. After it opens, press Connect. That adds two entries to Claude Code's settings, after saving a backup, so you can answer its prompts. Other agents need no setup.</p>
+    <p class="connect">The warnings appear because the app has no paid certificate. After it opens, press Connect. That adds two entries to Claude Code's settings, after saving a backup, so you can answer its prompts. Codex, OpenCode, Gemini CLI and others have their own Connect button in Settings.</p>
   </section>
   <section class="field blue" id="questions">
     <h2>Questions</h2>
     <div class="qa">
-      <div><h3>What is Agent Monitor?</h3><p>Agent Monitor is a free, open source desktop app for people who run AI coding agents in a terminal. A small floating window lists every agent that is running, and a larger window shows what Claude Code is doing.</p></div>
+      <div><h3>What is Agent Monitor?</h3><p>Agent Monitor is a free, open source desktop app for people who run AI coding agents in a terminal. A small floating window lists every agent that is running, and a larger window shows what they are doing.</p></div>
       <div><h3>How do I see all my Claude Code sessions in one place?</h3><p>Start Agent Monitor while Claude Code runs in any terminal. Every session and subagent appears by itself, with its current tool, model, context use and tokens. Nothing has to be set up for that.</p></div>
-      <div><h3>Can I approve Claude Code permission prompts without opening the terminal?</h3><p>Yes. Press Connect once, and permission prompts and questions appear in the window with the full command. You can allow, deny or answer there, or leave it for the terminal.</p></div>
+      <div><h3>Can I approve permission prompts without opening the terminal?</h3><p>Yes, for Claude Code, Codex and OpenCode. Press Connect once, and their permission prompts appear in the window with the full command. You can allow or deny there, or leave it for the terminal. Prompts from Gemini CLI and Copilot CLI are shown too, and answered in their terminal.</p></div>
       <div><h3>Which coding agents does it find?</h3><p>Claude Code, Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. You can add the command of any other agent in Settings.</p></div>
-      <div><h3>Does it send my code or prompts anywhere?</h3><p>No. It reads files and the list of running programs on your own computer. It has no account and no tracking.</p></div>
+      <div><h3>Does it send my code or prompts anywhere?</h3><p>No. It reads files and the list of running programs on your own computer, and connected agents report only to the app there. It has no account and no tracking.</p></div>
       <div><h3>What does it cost?</h3><p>Nothing. It is open source under the MIT license.</p></div>
     </div>
   </section>
