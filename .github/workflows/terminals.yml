@@ -9,14 +9,21 @@ permissions:
 
 jobs:
   macos:
+    name: macos (${{ matrix.terminal }})
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        terminal: [terminal, iterm2, ghostty]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: brew install --cask ghostty iterm2
-      - run: node --test --test-concurrency=1 test/posix.test.js
+      - if: matrix.terminal != 'terminal'
+        run: brew install --cask ${{ matrix.terminal }}
+      - run: node --test --test-force-exit --test-name-pattern="AppleScript compiles|in ${{ matrix.terminal }}$" test/posix.test.js
         env:
           TEST_TERMINALS: '1'
+          TEST_TERMINAL: ${{ matrix.terminal }}

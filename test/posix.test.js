@@ -84,6 +84,7 @@ const real = !!process.env.TEST_TERMINALS;
 test('AppleScript compiles against each installed terminal', { skip: !(mac && real) && 'TEST_TERMINALS on macOS only' }, () => {
   const { SCRIPTS } = require('../src/platform/mac'), have = new Set(listTerminals().map((t) => t.id)), bad = [];
   for (const [id, list] of Object.entries(SCRIPTS)) {
+    if (process.env.TEST_TERMINAL && id !== process.env.TEST_TERMINAL) continue;
     if (!have.has(id)) { bad.push(id + ' is not installed'); continue; }
     list.forEach((lines, i) => {
       const r = spawnSync('osacompile', ['-o', path.join(tmp(), 'x.scpt'), ...lines.flatMap((l) => ['-e', l])], { encoding: 'utf8' });
