@@ -77,7 +77,7 @@ function startMac(onChange, pollMs = 600) {
 }
 
 // ---- Linux / X11 ----
-const kv = (text, key, re) => { const m = new RegExp(`${key}[^=\\n]*=\\s*(${re})`).exec(text); return m ? m[1] : ''; };
+const kv = (text, key, re) => { const m = new RegExp(`${key}[^=:\\n]*[=:]\\s*(${re})`).exec(text); return m ? m[1] : ''; };
 
 function startX11(onChange) {
   const xprop = findBin('xprop'), xwininfo = findBin('xwininfo'), xrandr = findBin('xrandr');

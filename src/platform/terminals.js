@@ -25,7 +25,8 @@ function loginShell() {
 // Runs in the login shell, so `claude` is found the way it is in the user's own terminal.
 // Arguments: $1 prompt file, $2 the shell to leave open afterwards.
 const INNER_SH = 'p=$(cat -- "$1"); rm -f -- "$1"; if [ -n "$p" ]; then claude "$p"; else claude; fi; exec "$2" -l -i';
-const INNER_FISH = 'set -l p (cat -- $argv[1] | string collect); rm -f -- $argv[1]; if test -n "$p"; claude $p; else; claude; end; exec $argv[2] -l -i';
+// fish has no $0: the "sh" placeholder is its $argv[1].
+const INNER_FISH = 'set -l p (cat -- $argv[2] | string collect); rm -f -- $argv[2]; if test -n "$p"; claude $p; else; claude; end; exec $argv[3] -l -i';
 
 /** Writes the launcher (and prompt file). Returns the launcher path; both delete themselves. */
 function writeLauncher(cwd, prompt, shell = loginShell()) {
