@@ -22,7 +22,13 @@ jobs:
         with:
           node-version: 24
       - if: matrix.terminal != 'terminal'
-        run: brew install --cask ${{ matrix.terminal }}
+        run: |
+          brew install --cask ${{ matrix.terminal }}
+          # macOS finds a new app by name or id only once it is registered
+          for a in /Applications/Ghostty.app /Applications/iTerm.app; do
+            [ -d "$a" ] && /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$a"
+          done
+          sleep 5
       - run: node --test --test-force-exit --test-name-pattern="AppleScript compiles|in ${{ matrix.terminal }}$" test/posix.test.js
         env:
           TEST_TERMINALS: '1'
