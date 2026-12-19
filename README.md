@@ -1,122 +1,168 @@
 # Agent Monitor
 
-See the coding agents running in your terminals, and answer them, without switching windows.
-For Windows, macOS and Linux. [Website](https://xstanler.github.io/agent-monitor/)
+[![Release](https://img.shields.io/github/v/release/xStanler/agent-monitor)](https://github.com/xStanler/agent-monitor/releases/latest)
+[![Tests](https://github.com/xStanler/agent-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/xStanler/agent-monitor/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-![Main window](docs/main.png)
+See every coding agent running in your terminals in one window, and answer the ones that need you without switching.
+It works with Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI and other command line agents, on Windows, macOS and Linux.
 
-<img src="docs/floating.png" alt="Floating window" width="320">
+[Website](https://xstanler.github.io/agent-monitor/) | [Download](https://github.com/xStanler/agent-monitor/releases/latest) | [Report a problem](https://github.com/xStanler/agent-monitor/issues)
+
+![Main window with five agents, one of them asking for permission](docs/main.png)
+
+<img src="docs/floating.png" alt="Floating window with a command from Codex to allow or deny" width="320">
 
 ## Install
 
-Download the file for your system from [Releases](https://github.com/xStanler/agent-monitor/releases).
-The apps are not signed with a paid certificate, so Windows and macOS warn you the first time.
+**Windows**, in PowerShell:
+
+```powershell
+irm https://xstanler.github.io/agent-monitor/install.ps1 | iex
+```
+
+**macOS and Linux**:
+
+```sh
+curl -fsSL https://xstanler.github.io/agent-monitor/install.sh | sh
+```
+
+The script downloads the newest version, checks it against its SHA-256 sum and installs it. Run it again to update; the app
+does not update itself.
+
+Or download a file from [Releases](https://github.com/xStanler/agent-monitor/releases/latest). The app is not signed with a paid
+certificate, so Windows and macOS warn you the first time:
 
 | System | File | First start |
 |---|---|---|
 | Windows 10/11 | `AgentMonitor-Setup-…-x64.exe` | In the SmartScreen warning: More info, then Run anyway |
 | macOS, Apple silicon | `AgentMonitor-…-mac-arm64.dmg` | Open it once, then System Settings > Privacy & Security > Open Anyway |
 | macOS, Intel | `AgentMonitor-…-mac-x64.dmg` | Same as above |
-| Linux | `.deb`, `.AppImage` or `.tar.gz` | Ubuntu 24.04 and newer: use the `.deb`. AppImage: make it executable first (`chmod +x`) |
+| Linux, x64 | `.deb`, `.AppImage` or `.tar.gz` | Ubuntu 24.04 and newer: use the `.deb`. AppImage: make it executable first (`chmod +x`) |
 
-Or install it from a terminal. The script downloads the newest version, checks it against its SHA-256 sum and installs it:
+## Getting started
 
-    irm https://xstanler.github.io/agent-monitor/install.ps1 | iex            Windows, in PowerShell
-    curl -fsSL https://xstanler.github.io/agent-monitor/install.sh | sh       macOS and Linux
+1. Open Agent Monitor. Agents already running in a terminal appear by themselves.
+2. Press **Connect** for Claude Code at the top of the main window, to answer its prompts and see your plan limits.
+3. For Codex, OpenCode, Gemini CLI, Copilot CLI or Antigravity, open **Settings > Other agents** and press **Connect**.
+   Then start the agent again.
 
-For Claude Code, press **Connect** in the app. This adds a status line and a permission hook to Claude Code's
-`settings.json`, after saving a backup. You can disconnect in Settings. Without it you still see your agents,
-but can't answer permission prompts or see plan limits. Your own status line is never replaced.
+Codex asks you to trust the new hooks the next time it starts. OpenCode's first start after connecting can take up to a minute.
 
 ## Supported agents
 
 | | Claude Code | Codex, OpenCode | Gemini CLI, Copilot CLI, Antigravity | Others |
 |---|---|---|---|---|
-| See that it runs, and since when | yes | yes | yes | yes |
-| Bring its terminal to the front, start it from New session | yes | yes | yes | yes |
-| What it is doing, notifications | yes | when connected | when connected | no |
-| Answer permission prompts from the app | when connected | when connected | shown, answered in the terminal | no |
-| Answer questions from the app | when connected | OpenCode | no | no |
-| Context, tokens, plan limits, replies to an idle agent | yes | no | no | no |
+| See that it runs, open its terminal, start it | yes | yes | yes | yes |
+| What it is doing, notifications | yes | connected | connected | no |
+| Allow or deny from the app | connected | connected | in its terminal | no |
+| Answer its questions from the app | connected | OpenCode only | in its terminal | no |
+| Context and tokens, reply when it is idle | yes | no | no | no |
+| Plan limits | connected | no | no | no |
 
-Connect an agent under Settings, Other agents. That adds hooks to its own settings (`~/.codex/hooks.json`,
-`~/.gemini/settings.json`, `~/.gemini/config/hooks.json`, `~/.copilot/hooks/agent-monitor.json`) or, for OpenCode, a plugin in
-`~/.config/opencode/plugins`. Files that exist are backed up first, and Disconnect takes out only what was added. Nothing is
-allowed or denied without your click. Codex asks you to trust the new hooks the next time it starts.
-The OpenCode plugin is for OpenCode 1.
+*Connected* means after you press Connect.
 
-Tested on Windows with Codex 0.179, OpenCode 1.19, Gemini CLI 0.74 and Copilot CLI 1.0.129. The Antigravity connection follows its
-documentation and has not been tried with the real program.
+Others found by the name of their program: Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code
+and Auggie. Add the command of any other agent in Settings. One-off runs such as `codex exec`, servers, editor extensions and
+agents started by another agent are left out.
 
-Other agents are found by the name of their program: Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI,
-Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. Add the command of any other agent in
-Settings. One-off runs such as `codex exec`, servers, editor extensions and agents started by another agent are left out.
-
-Finding them is covered by tests with made-up process lists, not by running each agent. Please
+How far this is tested: the connections were tried on Windows with Codex 0.179, OpenCode 1.19, Gemini CLI 0.74 and Copilot CLI
+1.0.129. The plugin is for OpenCode 1. Antigravity follows its documentation, has not been tried with the real program, and does
+not show permission prompts yet. The agents under Others have not been run one by one, so please
 [report](https://github.com/xStanler/agent-monitor/issues) one that is missed.
 
-## Floating window
+## Using it
 
-- A list of agents with their running subagents: model, current tool, and how full the context is.
-- Agents that need you come first. Answer right there:
-  - permission prompts: the full command with Allow, Deny, or Terminal (answer in the terminal instead)
-  - Claude's questions: pick an option or write your own answer
-  - an agent that finished its turn with a question: write a reply, which is typed into its terminal
-    (text already half-typed there is sent along with it)
-- Click an agent or one of its subagents to bring its terminal to the front. Right-click to open it in the main window.
-- Behind a maximized or fullscreen app it hides and takes no input. When an agent needs you, a small icon
-  with a blinking dot appears at the top right. Clicks pass through it; hover over it to open the window.
-  You can also rest the cursor on the right screen edge, or press Ctrl+Alt+D.
-- Click its title, or press Ctrl+Alt+M anywhere, to open the main window. Both shortcuts can be changed in Settings.
+### Floating window
 
-## Main window
+- Lists your agents and their running subagents. The ones that need you come first.
+- A permission prompt shows the full command with **Allow**, **Deny** and **Terminal** (answer it there instead).
+- A question shows its options and a field for your own answer.
+- When Claude Code ends its turn with a question, you can write a reply. It is typed into its terminal, together with any
+  text already half-typed there.
+- Click an agent to bring its terminal to the front. Right-click to open it in the main window.
+- Behind a maximized or fullscreen app the window hides. When an agent needs you, a small icon with a blinking dot appears at the
+  top right. Clicks pass through it. Hover over it, or rest the cursor on the right screen edge, to open the window.
 
-- Home: today's usage, tokens per day, and all-time totals by project, model, session and tool. All-time counts
-  the transcripts on this computer. Totals of transcripts Claude Code deletes later are kept.
-- New session (also in the tray menu): pick an installed agent and a folder, write the first message, and the agent
-  opens in a new window of your own terminal. Claude Code, Codex, Gemini CLI, Copilot CLI, OpenCode and Qwen Code take
-  the message; the others start empty. On Windows that is Windows Terminal with its default profile. On macOS and Linux it is
-  Ghostty if installed, or the terminal you pick in Settings.
-- Click an agent or subagent for what it is doing, its context, tokens, task and recent activity, with a live
-  graph of its running subagents. An idle agent has a reply box there.
+### Main window
 
-The app starts when you log in (floating window and tray icon only; turn it off in Settings). Closing the main
-window keeps it running. Quit from the tray menu.
+- **Home**: today's usage, tokens per day, and all-time totals by project, model, session and tool. This counts Claude Code only.
+- **An agent**: what it is doing and its recent activity. For Claude Code also context, tokens and a live graph of its subagents.
+- **New session**: pick an agent and a folder, and it opens in your own terminal. Claude Code, Codex, Gemini CLI, Copilot CLI,
+  OpenCode and Qwen Code can also start with a first message. Windows uses Windows Terminal with its default profile. macOS and Linux
+  use Ghostty if installed, or the terminal you pick in Settings.
 
-## What works where
+### Shortcuts
+
+| Keys | |
+|---|---|
+| Ctrl+Alt+D | Show or hide the floating window |
+| Ctrl+Alt+M | Open or hide the main window |
+
+Both can be changed in Settings. The app starts when you log in, which you can turn off there too. Closing the main window keeps it
+running; quit from the tray menu.
+
+## What works on which system
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Agents, stats, notifications | yes | yes | yes |
+| Agents, usage, notifications | yes | yes | yes |
 | Answering prompts and questions | yes | yes | yes |
 | Hiding behind fullscreen apps | yes | yes | X11 with `xprop` and `xwininfo`; not Wayland |
 | Opening an agent's terminal | Windows Terminal, VS Code (window only) | Ghostty 1.3+, iTerm2, Terminal; other apps are only brought forward | X11 with `wmctrl` or `xdotool`; not Wayland |
-| Typing a reply to an idle agent | yes | Ghostty 1.3+, iTerm2, Terminal, tmux, WezTerm, kitty* | tmux, WezTerm, kitty* |
+| Typing a reply to idle Claude Code | yes | Ghostty 1.3+, iTerm2, Terminal, tmux, WezTerm, kitty* | tmux, WezTerm, kitty* |
 
 \* kitty needs `allow_remote_control` and `listen_on` in its config.
 
 macOS and Linux support is new and has had little testing. Please
 [report problems](https://github.com/xStanler/agent-monitor/issues). macOS asks once for permission to control your terminal.
 
-## Privacy
+## Privacy and what it changes
 
-Claude Code's data is read from `~/.claude` (or `CLAUDE_CONFIG_DIR`) on your computer. The app sends nothing anywhere.
-It reads session files and transcripts for status and token counts, and the list of running programs to find other agents. Its own files are in `~/.claude/agent-dock`.
+The app sends nothing over the internet. It has no account and no tracking. It reads Claude Code's session files in `~/.claude` (or
+`CLAUDE_CONFIG_DIR`) and the list of running programs. Connected agents report to it through a local connection that needs a secret token.
 
-Permission prompts and what connected agents report reach the app through a local connection that only programs with its secret token can use.
-If the app isn't running, or you don't answer within 90 seconds (Settings), the normal prompt appears in the terminal.
+Nothing is allowed or denied without your click. If the app isn't running, or you don't answer within 90 seconds (Settings), the
+agent shows its own prompt. OpenCode shows its prompt right away, and the first answer counts.
 
-Context % is measured against 200k tokens, or 1M when a session goes past that. With Connect on, it uses the exact size.
+Connect changes these files, and Disconnect takes out only what was added. Files that already exist are backed up before an edit.
+
+| Agent | File |
+|---|---|
+| Claude Code | `~/.claude/settings.json`: a status line and a permission hook. Your own status line is never replaced |
+| Codex | `~/.codex/hooks.json` |
+| Gemini CLI | `~/.gemini/settings.json` |
+| Antigravity | `~/.gemini/config/hooks.json` |
+| Copilot CLI | `~/.copilot/hooks/agent-monitor.json` |
+| OpenCode | `~/.config/opencode/plugins/agent-monitor.js`, and `.npmrc` in `~/.config/opencode` with `audit=false` if there is none, because OpenCode can hang on npm's audit |
+
+The app's own scripts are in `~/.claude/agent-dock`.
+
+## Uninstall
+
+Press **Disconnect** for each connected agent in Settings first. Then remove the app: in Windows Settings > Apps, by deleting it from
+Applications on macOS, with `sudo apt remove agent-monitor` for the `.deb`, or by deleting the AppImage.
+
+## Common questions
+
+**An agent is missing.** It has to run in a terminal. If it isn't in the list above, add its command in Settings.
+
+**It only says "Running".** Connect that agent in Settings, then start it again.
+
+**Context % looks wrong.** Until Claude Code is connected it is measured against 200k tokens, or 1M when a session goes past that.
+Connected, the app uses the exact size.
 
 ## Development
 
-    npm install
-    npm start
-    npm test            unit tests
-    npm run smoke       starts the app hidden and checks for errors
-    npm run dist        builds the installers for your system into dist/
+```sh
+npm install
+npm start
+npm test            # unit tests
+npm run smoke       # starts the app hidden and checks for errors
+npm run dist        # builds the installers for your system into dist/
+```
 
-It is plain JavaScript on Electron, with no native modules. `npx electron tools/make-icons.js` redraws the icons.
+Plain JavaScript on Electron, with no native modules. `npx electron tools/make-icons.js` redraws the icons.
 Pushing a tag such as `v1.0.0` builds all systems on GitHub and creates a draft release.
 
 Agent Monitor is an independent project, not made or endorsed by the makers of these agents.
