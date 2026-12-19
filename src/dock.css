@@ -1,0 +1,104 @@
+:root {
+  --bg: rgba(20, 20, 21, 0.96);
+  --raised: #232325;
+  --line: rgba(237, 237, 237, 0.08);
+  --line-strong: rgba(237, 237, 237, 0.14);
+  --text: #ededed;
+  --text-2: #a1a1a6;
+  --muted: #85858b;
+  --work: #8fb4ff;
+  --need: #f2a93b;
+  --mid: #d9c36a;
+  --high: #e5484d;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --mono: "Cascadia Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: transparent; overflow: hidden; }
+body {
+  font: 12px/16px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: var(--text);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; }
+
+#panel {
+  margin: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  max-height: calc(100vh - 20px);
+  display: flex;
+  flex-direction: column;
+  transition: transform 180ms var(--ease), opacity 180ms var(--ease);
+}
+body[data-mode="hidden"] #panel,
+body[data-mode="icon"] #panel { transform: translateX(calc(100% + 20px)); opacity: 0; }
+
+/* Shown over a fullscreen app when an agent needs you. Its place is mirrored in main.js (onIcon). */
+#icon {
+  position: fixed; right: 16px; top: 10px; width: 36px; height: 36px;
+  display: grid; place-items: center;
+  background: var(--bg); border: 1px solid var(--line-strong); border-radius: 10px;
+  opacity: 0; transition: opacity 180ms var(--ease);
+}
+#icon img { width: 24px; height: 24px; }
+#icon .blink { position: absolute; left: 20px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--need); }
+body[data-mode="icon"] #icon { opacity: 1; }
+body[data-mode="icon"] #icon .blink { animation: blink 1.2s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: 0.1; } }
+@media (prefers-reduced-motion: reduce) { body[data-mode="icon"] #icon .blink { animation: none; } }
+
+header {
+  cursor: pointer;
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 12px 12px 8px;
+  border-bottom: 1px solid var(--line);
+}
+header .title { font-size: 13px; font-weight: 500; }
+header .counts { margin-left: auto; color: var(--text-2); font-size: 11px; }
+header .counts b { font-weight: 500; color: var(--text); font-family: var(--mono); }
+header .counts .need { color: var(--need); font-family: inherit; }
+
+#tree { overflow-y: auto; padding: 4px; }
+#tree::-webkit-scrollbar { width: 6px; }
+#tree::-webkit-scrollbar-thumb { background: #3a3a3d; border-radius: 3px; }
+.empty { padding: 12px 8px; color: var(--text-2); }
+
+.s { padding: 8px; border-radius: 8px; cursor: pointer; transition: background-color 140ms var(--ease); }
+.s:hover { background: rgba(237, 237, 237, 0.04); }
+.s + .s { margin-top: 2px; }
+
+.row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #4a4a4e; }
+.dot.working { background: var(--work); }
+.dot.needs { background: var(--need); }
+.sub .dot { width: 6px; height: 6px; }
+
+.name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.model { margin-left: auto; flex: none; font-size: 11px; color: var(--muted); }
+.model + .ctx { margin-left: 8px; }
+.ctx { margin-left: auto; flex: none; width: 28px; text-align: right; font: 11px var(--mono); color: var(--muted); }
+.ctx.mid { color: var(--mid); }
+.ctx.high { color: var(--high); }
+
+.state { margin: 2px 0 0 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.needs .state .label { color: var(--need); }
+.state .detail { color: var(--text); }
+
+.bar { margin: 8px 0 0 16px; height: 2px; background: var(--raised); border-radius: 1px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: #6d7a99; }
+.bar.mid i { background: var(--mid); }
+.bar.high i { background: var(--high); }
+
+.form { margin: 8px 0 0 16px; }
+
+/* running subagents */
+.subs { list-style: none; margin: 4px 0 0 19px; padding-left: 8px; border-left: 1px solid var(--line-strong); }
+.sub { padding: 4px 0 4px 4px; }
+.sub .stype { font-weight: 500; white-space: nowrap; flex: none; }
+.sub .sdesc { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sub .sact { margin: 2px 0 0 14px; color: var(--text-2); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub .sact .detail { color: var(--text); }

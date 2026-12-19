@@ -1,0 +1,520 @@
+'use strict';
+const { app, BrowserWindow, screen, ipcMain, Tray, Menu, Notification, nativeImage, globalShortcut, dialog, shell } = require('electron');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { Collector } = require('./collector');
+const { readLimits, readStatuslineSnapshot } = require('./limits');
+const { ApprovalServer } = require('./approvals');
+const { focusTerminal } = require('./focus-terminal');
+const { startSession, listTerminals } = require('./new-session');
+const claudeHooks = require('./hooks-install');
+const { startForegroundWatch } = require('./foreground');
+const APP_DIR = path.join(__dirname, '..');
+const { sendInput } = require('./send-input');
+const { History } = require('./history');
+const { BurnMeter } = require('./burn');
+const { createNotifier, NOTIFY_DEFAULTS } = require('./notify');
+
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+app.setAppUserModelId('AgentMonitor'); // matches the Start menu shortcut, which Windows needs to show notifications
+
+// ---------- settings ----------
+const DEFAULTS = {
+  dockEnabled: true,
+  autoHide: 'maximized',   // 'never' | 'fullscreen' | 'maximized'
+  dwellMs: 250,            // how long the cursor must rest on the edge before the dock peeks
+  hotZonePx: 3,            // width of the screen-edge strip that triggers a peek
+  sliver: true,            // small icon with a blinking dot while hidden and an agent needs you
+  contextLimit: 200000,
+  dockWidth: 300,
+  // Ctrl+Alt is AltGr: avoid letters it types somewhere common (A is ą on a Polish keyboard).
+  shortcut: 'Control+Alt+D',      // floating window
+  mainShortcut: 'Control+Alt+M',  // main window
+  ...NOTIFY_DEFAULTS,
+  terminal: '',            // for new sessions on macOS and Linux; '' picks the preferred one
+  openAtLogin: true,       // start with Windows, with only the floating window and tray icon
+  approvalsEnabled: true,  // answer permission prompts from this app
+  approvalWaitSeconds: 90, // how long a permission prompt waits for an answer here before going back to the terminal
+};
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+let settings = { ...DEFAULTS };
+function loadSettings() {
+  try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { /* first run */ }
+  if (settings.shortcut === 'Control+Alt+A') settings.shortcut = DEFAULTS.shortcut;   // the old default
+}
+function saveSettings() {
+  try { fs.mkdirSync(path.dirname(settingsFile()), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch { }
+}
+
+// ---------- windows ----------
+let mainWin = null, dockWin = null, tray = null;
+let lastState = null;
+let quitting = false;
+const PAD = 10;          // transparent margin around the dock panel (room for its shadow)
+const MAX_DOCK_H = 640;
+let dockContentH = 160;
+
+function createMainWindow() {
+  mainWin = new BrowserWindow({
+    width: 1040, height: 720, minWidth: 640, minHeight: 420,
+    backgroundColor: '#121316',
+    title: 'Agent Monitor',
+    autoHideMenuBar: true,
+    show: false,
+    icon: asset(process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
+  });
+  mainWin.loadFile(path.join(__dirname, 'index.html'));
+  // The taskbar ignores the window icon and would show Electron's, so name ours explicitly.
+  if (process.platform === 'win32') mainWin.setAppDetails({
+    appId: 'AgentMonitor', appIconPath: asset('icon.ico'), appIconIndex: 0,
+    relaunchCommand: `"${process.execPath}"` + (app.isPackaged ? '' : ` "${APP_DIR}"`), relaunchDisplayName: 'Agent Monitor',
+  });
+  if (!startedAtLogin()) mainWin.once('ready-to-show', () => mainWin.show());
+  mainWin.on('close', (e) => { if (!quitting) { e.preventDefault(); mainWin.hide(); } });
+}
+
+function showMain(sessionId) {
+  if (!mainWin) return;
+  if (mainWin.isMinimized()) mainWin.restore();
+  mainWin.show();
+  mainWin.focus();
+  if (sessionId) mainWin.webContents.send('focus-session', sessionId);
+}
+
+function createDockWindow() {
+  dockWin = new BrowserWindow({
+    width: settings.dockWidth + PAD * 2, height: 200,
+    frame: false, transparent: true, resizable: false, movable: false,
+    skipTaskbar: true, alwaysOnTop: true, focusable: false, show: false,
+    hasShadow: false, backgroundColor: '#00000000',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
+  });
+  dockWin.setAlwaysOnTop(true, 'screen-saver');
+  // Over other apps' fullscreen spaces too, without turning this into a Dock-less app.
+  if (process.platform !== 'win32') dockWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  dockWin.on('blur', () => setTyping(false));
+  dockWin.loadFile(path.join(__dirname, 'dock.html'));
+  dockWin.webContents.on('did-finish-load', () => {
+    if (lastState) dockWin.webContents.send('state', lastState);
+    dockWin.webContents.send('dock:mode', dockMode);
+  });
+}
+
+// ---------- dock visibility controller ----------
+// Modes: 'shown'  - normal desktop, dock always visible and clickable
+//        'peek'   - a maximized/fullscreen app is focused, cursor is on the edge: visible & clickable
+//        'icon'   - hidden, but an agent needs you: a small click-through icon with a blinking dot
+//        'hidden' - window hidden entirely; takes no input at all
+let dockMode = 'none';
+let hideTimer = null;
+let fg = null;                 // latest foreground-window snapshot (winwatch.ps1 or foreground.js)
+let hotSince = 0, leaveSince = 0, peekHwnd = 0, suppressPeek = false, forcedPeek = false;
+const IGNORED_CLASSES = new Set(['Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'NotifyIconOverflowWindow', 'XamlExplorerHostIslandWindow',
+  '_NET_WM_WINDOW_TYPE_DESKTOP', '_NET_WM_WINDOW_TYPE_DOCK', 'com.apple.dock', 'com.apple.loginwindow']);
+let lastFocusMode = false;
+
+function dockDisplay() { return screen.getPrimaryDisplay(); }
+
+function dockBounds(mode = dockMode) {
+  const d = dockDisplay();
+  const focus = mode !== 'shown';
+  const area = focus ? d.bounds : d.workArea;
+  const w = settings.dockWidth + PAD * 2;
+  const h = Math.min(dockContentH, MAX_DOCK_H, area.height - 24);
+  const x = area.x + area.width - w + (focus ? PAD - 2 : 0);
+  const y = area.y + 12;
+  return { x: Math.round(x), y: Math.round(y), width: w, height: Math.round(h) };
+}
+
+function computeFocusMode() {
+  if (settings.autoHide === 'never' || !fg) return false;
+  if (fg.pid === process.pid) return lastFocusMode;          // interacting with our own windows: keep as is
+  if (IGNORED_CLASSES.has(fg.cls)) return false;
+  const [ml, mt, mr, mb] = fg.mon;
+  if (mr <= ml || mb <= mt) return false;
+  const mid = { x: Math.round((ml + mr) / 2), y: Math.round((mt + mb) / 2) };
+  if (screen.getDisplayNearestPoint(fg.units === 'dip' ? mid : screen.screenToDipPoint(mid)).id !== dockDisplay().id) return false; // app is on another monitor
+  const [l, t, r, b] = fg.r;
+  const fullscreen = l <= ml && t <= mt && r >= mr && b >= mb;
+  if (fullscreen) return true;
+  return settings.autoHide === 'maximized' && fg.zoomed;
+}
+
+function setDockMode(mode) {
+  if (!dockWin) return;
+  if (mode === dockMode) return;
+  const prev = dockMode;
+  dockMode = mode;
+  clearTimeout(hideTimer);
+  dockWin.webContents.send('dock:mode', mode);
+  if (mode === 'hidden') {
+    hideTimer = setTimeout(() => { if (dockMode === 'hidden') dockWin.hide(); }, prev === 'peek' ? 180 : 0);
+    return;
+  }
+  dockWin.setIgnoreMouseEvents(mode === 'icon');
+  dockWin.setBounds(dockBounds(mode));
+  if (!dockWin.isVisible()) dockWin.showInactive();
+  dockWin.setAlwaysOnTop(true, 'screen-saver');
+}
+
+function hiddenMode() {
+  return settings.sliver && lastState?.counts.needsYou > 0 ? 'icon' : 'hidden';
+}
+
+function dockTick() {
+  if (!dockWin) return;
+  if (typing) return;      // stay put while an answer is being written
+  if (!settings.dockEnabled) { setDockMode('hidden'); return; }
+  const focus = computeFocusMode();
+  lastFocusMode = focus;
+  if (!focus) {
+    forcedPeek = false; suppressPeek = false; hotSince = 0;
+    setDockMode('shown');
+    return;
+  }
+  const now = Date.now();
+  const c = screen.getCursorScreenPoint();
+  const d = dockDisplay().bounds;
+  const b = dockBounds('peek');
+  const inEdge = c.x >= d.x + d.width - settings.hotZonePx && c.x <= d.x + d.width &&
+    c.y >= b.y && c.y <= b.y + Math.max(b.height, 240);
+  // Hovering the icon (36 px, see #icon in dock.css) opens the window too.
+  const onIcon = dockMode === 'icon' && c.x >= d.x + d.width - 44 && c.x <= d.x + d.width && c.y >= b.y + 10 && c.y <= b.y + 46;
+  const inHot = inEdge || onIcon;
+  const inDock = c.x >= b.x - 12 && c.x <= b.x + b.width + 12 && c.y >= b.y - 12 && c.y <= b.y + b.height + 12;
+
+  if (dockMode === 'peek') {
+    const switchedApp = fg && fg.pid !== process.pid && fg.hwnd !== peekHwnd;
+    const dismissed = fg && (fg.tab || fg.esc);
+    if (switchedApp || dismissed) {
+      suppressPeek = inHot || inDock; forcedPeek = false; leaveSince = 0;
+      setDockMode(hiddenMode());
+      return;
+    }
+    if (inDock || inHot) { leaveSince = 0; forcedPeek = false; }
+    else if (!forcedPeek) {
+      if (!leaveSince) leaveSince = now;
+      else if (now - leaveSince > 300) { leaveSince = 0; setDockMode(hiddenMode()); }
+    }
+    return;
+  }
+
+  if (!inHot && !inDock) suppressPeek = false;
+  if (inHot && !suppressPeek && !(fg && fg.lbtn)) {
+    if (!hotSince) hotSince = now;
+    if (now - hotSince >= settings.dwellMs) { hotSince = 0; peek(false); return; }
+  } else hotSince = 0;
+  setDockMode(hiddenMode());
+}
+
+function peek(forced) {
+  peekHwnd = fg ? fg.hwnd : 0;
+  forcedPeek = forced;
+  leaveSince = 0;
+  setDockMode('peek');
+}
+
+// ---------- foreground window watcher ----------
+let watcher = null;
+function startWatcher() {
+  if (process.platform !== 'win32') {
+    const w = startForegroundWatch({ ownPid: process.pid, onChange: (s) => { fg = s; } });
+    watcher = { kill: () => w.stop() };
+    return;
+  }
+  const script = path.join(__dirname, 'winwatch.ps1').replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');   // PowerShell can't read inside the packaged app's archive
+  watcher = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, String(process.pid)], { windowsHide: true });
+  let buf = '';
+  watcher.stdout.on('data', (chunk) => {
+    buf += chunk.toString();
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (line.startsWith('{')) { try { fg = JSON.parse(line); } catch { } }
+    }
+  });
+  watcher.stderr.on('data', (d) => console.error('[winwatch]', d.toString()));
+  watcher.on('exit', () => { watcher = null; if (!quitting) setTimeout(startWatcher, 2000); });
+}
+
+// ---------- collector loop ----------
+const burn = new BurnMeter();
+const collector = new Collector({ onUsage: (ts, delta) => burn.add(ts, delta) });
+const history = new History();
+const notifier = createNotifier({ Notification, getSettings: () => settings, onClick: (id) => showMain(id), onShown: () => setTimeout(removeStrayShortcut, 1000) });
+let collecting = false;
+async function collectTick() {
+  if (collecting) return;
+  collecting = true;
+  try {
+    baseState = await collector.tick(settings);
+    publishState();
+  } catch (e) {
+    console.error('collector error', e);
+  } finally { collecting = false; }
+}
+
+// Adds what other sources know to the collector snapshot: plan limits, exact context window
+// sizes from the statusline, and permission prompts waiting in the approval server.
+let baseState = null;
+const NEEDS_KINDS = ['question', 'permission', 'input', 'asked'];
+const ASK_FRESH_MS = 30 * 60 * 1000;   // an unanswered closing question stops asking for attention after this
+const dismissedAsks = new Map();       // sessionId -> `since` of the turn that was answered or set aside
+function enrich(base) {
+  const state = { ...base, sessions: base.sessions.map((s) => ({ ...s })) };
+  state.limits = readLimits();
+  state.burn = burn.snapshot(Date.now(), state.limits);
+  const pending = approvals ? approvals.list().map(({ input, ...rest }) => rest) : [];
+  state.approvals = pending;
+  for (const s of state.sessions) {
+    const snap = readStatuslineSnapshot(s.id);
+    const size = snap?.context?.size;
+    if (size && size > 0) {
+      s.context = { ...s.context, limit: size, pct: Math.min(100, Math.round((s.context.tokens / size) * 100)) };
+    }
+    const req = pending.find((p) => p.sessionId === s.id);
+    if (req) {
+      s.state = req.questions
+        ? { kind: 'question', label: 'Has a question', detail: req.questions[0].question, from: req.agentType || null, approvalId: req.id }
+        : { kind: 'permission', label: 'Needs permission', detail: `${req.toolName}${req.summary ? ': ' + req.summary : ''}`, from: req.agentType || null, approvalId: req.id };
+    } else if (s.ask && Date.now() - s.since < ASK_FRESH_MS && dismissedAsks.get(s.id) !== s.since) {
+      s.state = { kind: 'asked', label: 'Asked you something', detail: s.ask, from: null };
+    }
+    s.canReply = s.status === 'idle' && !req;
+    s.needsYou = NEEDS_KINDS.includes(s.state.kind);
+  }
+  const rank = { question: 0, permission: 0, input: 1, asked: 1, working: 2, idle: 3 };
+  state.sessions.sort((a, b) => (rank[a.state.kind] - rank[b.state.kind]) || (b.lastTs - a.lastTs));
+  state.counts = { ...state.counts, needsYou: state.sessions.filter((s) => s.needsYou).length };
+  return state;
+}
+function publishState() {
+  if (!baseState) return;
+  lastState = enrich(baseState);
+  for (const w of [mainWin, dockWin]) if (w && !w.isDestroyed()) w.webContents.send('state', lastState);
+  updateTray();
+  notifier.update(lastState);
+}
+
+async function refreshHistory() {
+  try {
+    const h = await history.refresh();
+    if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('history', h);
+  } catch (e) { console.error('history error', e); }
+}
+
+// ---------- approvals (PermissionRequest hook → this app) ----------
+let approvals = null;
+async function startApprovals() {
+  if (approvals || !settings.approvalsEnabled) return;
+  approvals = new ApprovalServer();
+  approvals.on('change', publishState);
+  try { await approvals.start({ waitSeconds: settings.approvalWaitSeconds }); }
+  catch (e) { console.error('approval server failed', e); approvals = null; }
+}
+
+async function openTerminalFor(sessionId) {
+  const s = lastState?.sessions.find((x) => x.id === sessionId);
+  if (!s) return { ok: false, message: 'Agent not found' };
+  return focusTerminal({ pid: s.pid, name: s.name, cwd: s.cwd });
+}
+
+async function replyTo(sessionId, text) {
+  const s = lastState?.sessions.find((x) => x.id === sessionId);
+  if (!s) return { ok: false, message: 'This agent is no longer running' };
+  if (!s.canReply) return { ok: false, message: 'The agent is busy, try again when it finishes' };
+  const r = await sendInput({ pid: s.pid, sessionId: s.id, text: String(text || '') });
+  if (r.ok) { dismissedAsks.set(s.id, s.since); publishState(); }
+  return r;
+}
+
+// The floating window never takes focus, except while you type an answer in it.
+let typing = false;
+function setTyping(on) {
+  if (!dockWin || on === typing) return;
+  typing = on;
+  if (on) {
+    dockWin.setFocusable(true);
+    dockWin.setSkipTaskbar(true);
+    dockWin.focus();
+  } else {
+    if (dockWin.isFocused()) dockWin.blur();   // hands the keyboard back to the app behind
+    dockWin.setFocusable(false);
+    leaveSince = 0;
+  }
+}
+
+// ---------- tray ----------
+const asset = (n) => path.join(__dirname, '..', 'assets', n);
+const makeIcon = (alert) => nativeImage.createFromPath(asset(alert ? 'tray-alert.png' : 'tray.png'));   // drawn by tools/make-icons.js
+const icons = {};
+function updateTray() {
+  if (!tray || !lastState) return;
+  const { counts } = lastState;
+  const alert = counts.needsYou > 0;
+  tray.setImage(alert ? icons.alert : icons.normal);
+  tray.setToolTip(`Agent Monitor — ${counts.sessions} agents, ${counts.working} working, ${counts.needsYou} need you`);
+}
+function buildTrayMenu() {
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open Agent Monitor', click: () => showMain() },
+    { label: 'New session', click: () => { showMain(); mainWin.webContents.send('session:form'); } },
+    { label: 'Show floating window', type: 'checkbox', checked: settings.dockEnabled, click: (i) => applySettings({ dockEnabled: i.checked }) },
+    { type: 'separator' },
+    { label: 'Quit Agent Monitor', click: () => { quitting = true; app.quit(); } },
+  ]));
+}
+
+// Run from source, Electron adds its own "Electron" Start menu shortcut with our app id when it shows
+// a notification, and Windows then uses Electron's name and icon for this app. Remove it again.
+function removeStrayShortcut() {
+  if (process.platform !== 'win32' || app.isPackaged) return;
+  const file = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Electron.lnk');
+  try {
+    const l = shell.readShortcutLink(file);
+    if (l.appUserModelId === 'AgentMonitor' && l.target.toLowerCase() === process.execPath.toLowerCase() && !l.args) fs.unlinkSync(file);
+  } catch { /* not there */ }
+}
+
+// ---------- start with Windows ----------
+// Linux has no such switch in Electron; an autostart entry does the same there.
+function applyOpenAtLogin() {
+  if (process.platform === 'linux') {
+    const file = path.join(process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config'), 'autostart', 'agent-monitor.desktop');
+    try {
+      if (!settings.openAtLogin) { fs.rmSync(file, { force: true }); return; }
+      const run = [process.env.APPIMAGE || process.execPath, ...(app.isPackaged ? [] : [APP_DIR]), '--startup'];
+      const quoted = run.map((p) => `"${p.replace(/(["`$\\])/g, '\\$1').replace(/%/g, '%%')}"`).join(' ');
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=Agent Monitor\nExec=${quoted}\n`);
+    } catch (e) { console.error('[autostart]', e.message); }
+    return;
+  }
+  app.setLoginItemSettings({
+    name: 'Agent Monitor',
+    openAtLogin: settings.openAtLogin,
+    path: process.execPath,
+    args: [...(app.isPackaged ? [] : [APP_DIR]), '--startup'],
+  });
+}
+// Started by the system at login, so only the floating window and tray icon should appear.
+const startedAtLogin = () => process.argv.includes('--startup') || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
+
+// ---------- settings application ----------
+function toggleDock() {
+  if (dockMode === 'peek') { forcedPeek = false; suppressPeek = true; setDockMode(hiddenMode()); }
+  else if (lastFocusMode) peek(true);
+  else applySettings({ dockEnabled: !settings.dockEnabled });
+}
+function toggleMain() {
+  if (mainWin && !mainWin.isDestroyed() && mainWin.isVisible() && mainWin.isFocused()) mainWin.hide();
+  else showMain();
+}
+function registerShortcut() {
+  globalShortcut.unregisterAll();
+  for (const [keys, run] of [[settings.shortcut, toggleDock], [settings.mainShortcut, toggleMain]]) {
+    try { if (keys) globalShortcut.register(keys, run); } catch { /* invalid accelerator */ }
+  }
+}
+function applySettings(patch) {
+  const prevKeys = settings.shortcut + settings.mainShortcut;
+  settings = { ...settings, ...patch };
+  settings.dockWidth = Math.max(220, Math.min(480, Number(settings.dockWidth) || DEFAULTS.dockWidth));
+  saveSettings();
+  if (settings.shortcut + settings.mainShortcut !== prevKeys) registerShortcut();
+  if ('openAtLogin' in patch) applyOpenAtLogin();
+  // The hook itself is cut off at 120 s (settings.json), so stay below that.
+  settings.approvalWaitSeconds = Math.max(5, Math.min(110, Number(settings.approvalWaitSeconds) || DEFAULTS.approvalWaitSeconds));
+  if (approvals && !settings.approvalsEnabled) { approvals.stop(); approvals = null; }
+  else if (!approvals) startApprovals();
+  else if ('approvalWaitSeconds' in patch) approvals.setWaitSeconds(settings.approvalWaitSeconds);
+  if (dockWin && dockMode !== 'hidden') dockWin.setBounds(dockBounds());
+  if (tray) buildTrayMenu();
+  for (const w of [mainWin, dockWin]) if (w && !w.isDestroyed()) w.webContents.send('settings', settings);
+  collectTick();
+}
+
+// ---------- IPC ----------
+ipcMain.handle('settings:get', () => settings);
+ipcMain.handle('settings:set', (_e, patch) => { applySettings(patch || {}); return settings; });
+ipcMain.handle('state:get', () => lastState);
+ipcMain.handle('detail:get', (_e, sessionId, agentId) => {
+  const d = collector.detail(sessionId, agentId || null, settings);
+  const s = lastState?.sessions.find((x) => x.id === sessionId);
+  if (d && s) {
+    d.session = s;   // enriched: approvals, exact context size
+    if (!agentId) d.context = s.context;
+  }
+  return d;
+});
+ipcMain.on('dock:height', (_e, h) => {
+  const nh = Math.max(60, Math.ceil(Number(h) || 0));
+  if (nh === dockContentH) return;
+  dockContentH = nh;
+  if (dockWin && dockMode !== 'hidden') dockWin.setBounds(dockBounds());
+});
+ipcMain.on('open-dashboard', (_e, sessionId) => showMain(sessionId));
+ipcMain.handle('history:get', () => history.get());
+// Folders to start a session in: the last one used, then the most recently active projects.
+ipcMain.handle('session:folders', () => {
+  const recent = (history?.get()?.projects || []).map((p) => p.project);
+  const live = (lastState?.sessions || []).map((s) => s.cwd);
+  return [...new Set([settings.lastFolder, ...recent, ...live])].filter((f) => f && path.isAbsolute(f) && fs.existsSync(f)).slice(0, 12);
+});
+// Connection to Claude Code: entries in its settings.json, made only when the user asks.
+ipcMain.handle('connect:status', () => claudeHooks.status());
+ipcMain.handle('connect:set', (_e, on) => (on ? claudeHooks.install({ statusLine: true, permission: true }) : claudeHooks.uninstall()));
+ipcMain.handle('session:terminals', () => listTerminals());
+ipcMain.handle('session:browse', async (_e, from) => {
+  const r = await dialog.showOpenDialog(mainWin, { title: 'Folder for the new session', defaultPath: from || undefined, properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled ? null : r.filePaths[0];
+});
+ipcMain.handle('session:start', async (_e, cwd, prompt) => {
+  const r = await startSession({ cwd, prompt, terminal: settings.terminal || undefined });
+  if (r.ok) applySettings({ lastFolder: cwd });
+  return r;
+});
+ipcMain.handle('reply:send', (_e, sessionId, text) => replyTo(sessionId, text));
+ipcMain.on('ask:dismiss', (_e, sessionId) => {
+  const s = lastState?.sessions.find((x) => x.id === sessionId);
+  if (s) { dismissedAsks.set(sessionId, s.since); publishState(); }
+});
+ipcMain.on('typing', (e, on) => { if (dockWin && e.sender === dockWin.webContents) setTyping(!!on); });
+ipcMain.handle('terminal:focus', (_e, sessionId) => openTerminalFor(sessionId));
+ipcMain.handle('approval:decide', (_e, id, decision, message) => (approvals ? approvals.decide(id, decision, message) : false));
+
+// ---------- lifecycle ----------
+app.on('second-instance', () => showMain());
+app.whenReady().then(() => {
+  loadSettings();
+  icons.normal = makeIcon(false);
+  icons.alert = makeIcon(true);
+  createMainWindow();
+  createDockWindow();
+  tray = new Tray(icons.normal);
+  tray.on('click', () => showMain());
+  buildTrayMenu();
+  removeStrayShortcut();
+  registerShortcut();
+  applyOpenAtLogin();
+  if (app.isPackaged) claudeHooks.refresh();   // after an update; touches only what is already connected
+  startWatcher();
+  startApprovals();
+  collectTick();
+  setInterval(collectTick, 1000);
+  refreshHistory();
+  setInterval(refreshHistory, 30000);
+  setInterval(dockTick, 80);
+  screen.on('display-metrics-changed', () => { if (dockWin && dockMode !== 'hidden') dockWin.setBounds(dockBounds()); });
+});
+app.on('activate', () => showMain());   // macOS: click on the Dock icon
+app.on('before-quit', () => { quitting = true; });
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  if (watcher) watcher.kill();
+  if (approvals) approvals.stop();   // pending prompts go back to the terminal
+});
+app.on('window-all-closed', (e) => e.preventDefault());

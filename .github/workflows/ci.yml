@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Programs used by the tests
+        if: runner.os != 'Windows'
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q && sudo apt-get install -yq tmux zsh fish x11-utils xterm wmctrl openbox; else brew install tmux fish; fi
+      - name: Unit tests (Linux, virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a sh -c 'openbox & sleep 1; npm test'
+      - name: Unit tests
+        if: runner.os != 'Linux'
+        run: npm test
+      - name: Smoke test (Linux, virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npx electron --no-sandbox test/smoke.js
+      - name: Smoke test
+        if: runner.os != 'Linux'
+        run: npx electron test/smoke.js

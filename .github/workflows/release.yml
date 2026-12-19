@@ -1,0 +1,85 @@
+name: Release
+
+# Push a tag such as v1.0.0 to build every platform and create ONE draft GitHub release.
+# Review the draft, then publish it by hand.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist:win
+          - os: macos-latest
+            script: dist:mac
+          - os: ubuntu-latest
+            script: dist:linux
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Tag must match package.json version
+        shell: bash
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_NAME}" != "v${v}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json version ${v}" >&2
+            exit 1
+          fi
+      - run: npm test
+      - name: Build
+        run: npm run ${{ matrix.script }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'   # no certificates: macOS is ad-hoc signed, Windows unsigned
+          GH_TOKEN: ''                           # electron-builder must not publish by itself
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.os }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            dist/AgentMonitor-*.exe
+            dist/AgentMonitor-*.zip
+            dist/AgentMonitor-*.dmg
+            dist/AgentMonitor-*.AppImage
+            dist/AgentMonitor-*.deb
+            dist/AgentMonitor-*.tar.gz
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: assets
+          pattern: dist-*
+          merge-multiple: true
+      - name: Checksums
+        working-directory: assets
+        run: |
+          ls -l
+          sha256sum AgentMonitor-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" assets/* \
+            --draft --verify-tag --title "Agent Monitor ${GITHUB_REF_NAME#v}" --generate-notes

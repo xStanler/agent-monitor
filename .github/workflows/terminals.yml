@@ -1,0 +1,22 @@
+name: Terminals
+
+# Opens real terminal apps and checks starting, finding and replying to a session. Run by hand.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: brew install --cask ghostty iterm2
+      - run: node --test --test-concurrency=1 test/posix.test.js
+        env:
+          TEST_TERMINALS: '1'

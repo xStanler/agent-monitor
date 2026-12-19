@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Agent Monitor</title>
+  <link rel="stylesheet" href="answer.css">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="graph.css">
+</head>
+<body>
+  <header id="top">
+    <div class="brand"><img class="mark" src="../assets/mark.svg" alt="">Agent Monitor</div>
+    <div id="summary" class="summary"></div>
+    <div id="limits" class="limits" hidden></div>
+    <div id="today" class="today"></div>
+    <button id="btn-new" class="btn primary" type="button">New session</button>
+    <button id="btn-settings" class="btn" type="button">Settings</button>
+  </header>
+
+  <div id="shell">
+    <nav id="tree" aria-label="Agents"></nav>
+    <main>
+      <section id="connect" hidden>
+        <div>
+          <h2>Connect to Claude Code</h2>
+          <p id="connect-text">Answer permission prompts and questions from here, and see your plan limits. This adds two entries to Claude Code's settings.json and keeps a backup.</p>
+        </div>
+        <button id="connect-yes" class="btn primary" type="button">Connect</button>
+        <button id="connect-later" class="btn ghost" type="button">Not now</button>
+      </section>
+      <div id="detail"></div>
+    </main>
+  </div>
+
+  <dialog id="new" aria-labelledby="new-title">
+    <form id="new-form" method="dialog">
+      <h2 id="new-title">New session</h2>
+      <label for="new-text">First message</label>
+      <textarea id="new-text" rows="5" maxlength="8000" placeholder="What should Claude do?"></textarea>
+      <label for="new-dir">Folder</label>
+      <div class="new-dir">
+        <select id="new-dir"></select>
+        <button id="new-browse" class="btn" type="button">Browse</button>
+      </div>
+      <p id="new-note" class="new-note" role="status"></p>
+      <div class="new-row">
+        <button id="new-cancel" class="btn ghost" type="button">Cancel</button>
+        <button id="new-start" class="btn primary" type="submit">Open in terminal</button>
+      </div>
+    </form>
+  </dialog>
+
+  <aside id="drawer" hidden>
+    <div class="drawer-head">
+      <h2>Settings</h2>
+      <button id="btn-close" class="btn ghost" type="button">Close</button>
+    </div>
+    <form id="settings-form">
+      <section>
+        <h3>App</h3>
+        <label class="check"><input type="checkbox" name="openAtLogin"> Start at login</label>
+        <label id="terminal-row" hidden>Terminal for new sessions
+          <select name="terminal"><option value="">Automatic</option></select>
+        </label>
+        <label>Shortcut to open this window
+          <input type="text" name="mainShortcut" spellcheck="false" placeholder="Control+Alt+M">
+        </label>
+      </section>
+      <section>
+        <h3>Floating window</h3>
+        <label class="check"><input type="checkbox" name="dockEnabled"> Show the floating window</label>
+        <label>Hide it when the app in front is
+          <select name="autoHide">
+            <option value="never">Never hide</option>
+            <option value="fullscreen">Fullscreen</option>
+            <option value="maximized">Maximized or fullscreen</option>
+          </select>
+        </label>
+        <label>Hover time before it appears, ms
+          <input type="number" name="dwellMs" min="0" max="3000" step="50">
+        </label>
+        <label>Edge trigger width, px
+          <input type="number" name="hotZonePx" min="1" max="40" step="1">
+        </label>
+        <label class="check"><input type="checkbox" name="sliver"> Show an icon over it when an agent needs you</label>
+        <label>Width, px
+          <input type="number" name="dockWidth" min="220" max="480" step="10">
+        </label>
+        <label>Shortcut to show or hide it
+          <input type="text" name="shortcut" spellcheck="false" placeholder="Control+Alt+D">
+        </label>
+      </section>
+      <section>
+        <h3>Claude Code</h3>
+        <p id="connect-state" class="connect-state"></p>
+        <button id="connect-toggle" class="btn" type="button">Connect</button>
+      </section>
+      <section>
+        <h3>Permission prompts</h3>
+        <label class="check"><input type="checkbox" name="approvalsEnabled"> Answer prompts from this app</label>
+        <label>Wait for an answer here, seconds
+          <input type="number" name="approvalWaitSeconds" min="5" max="110" step="5">
+        </label>
+      </section>
+      <section>
+        <h3>Notifications</h3>
+        <label class="check"><input type="checkbox" name="notifyNeedsYou"> An agent needs you</label>
+        <label class="check"><input type="checkbox" name="notifyDone"> An agent finishes a longer task</label>
+        <label class="check"><input type="checkbox" name="notifyContext"> Context is 85% full</label>
+        <label class="check"><input type="checkbox" name="notifySound"> Play a sound</label>
+        <label>Longer task means at least, seconds
+          <input type="number" name="notifyMinWorkSec" min="0" max="3600" step="10">
+        </label>
+      </section>
+      <section>
+        <h3>Context</h3>
+        <label>Context window
+          <select name="contextLimit">
+            <option value="200000">200k tokens</option>
+            <option value="1000000">1M tokens</option>
+          </select>
+        </label>
+      </section>
+    </form>
+    <p class="source">Reading from <span id="src-dir">~/.claude</span></p>
+  </aside>
+
+  <script src="ui-common.js"></script>
+  <script src="answer.js"></script>
+  <script src="graph.js"></script>
+  <script src="app.js"></script>
+  <script src="new-form.js"></script>
+  <script src="connect.js"></script>
+</body>
+</html>

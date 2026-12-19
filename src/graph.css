@@ -1,0 +1,56 @@
+/* Live graph of working agents (graph.js). Everything is scoped under .ag */
+.ag { position: relative; width: 100%; overflow-x: hidden; overflow-y: auto; }
+.ag-canvas { position: relative; overflow: hidden; }
+.ag-empty { font-size: 13px; color: var(--text-2); }
+.ag-empty[hidden] { display: none; }
+
+.ag-edges { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.ag-edges path { fill: none; stroke-width: 1.5; transition: d 240ms var(--ease); }
+.ag-line { stroke: #38383c; }
+.ag-edge.needs .ag-line { stroke: var(--need); stroke-opacity: 0.6; }
+.ag-flow { stroke: var(--work); stroke-opacity: 0.7; stroke-linecap: round; stroke-dasharray: 4 16; animation: ag-flow 1.6s steps(20) infinite; }
+.ag-edge.needs .ag-flow, .ag-edge.away .ag-flow { display: none; }
+
+.ag-node {
+  position: absolute; left: 0; top: 0;
+  display: flex; flex-direction: column;
+  padding: 7px 12px; overflow: hidden;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  text-align: left; cursor: pointer;
+  transition: transform 240ms var(--ease), background-color 140ms var(--ease), border-color 140ms var(--ease);
+}
+.ag-node:hover { background: #1f1f21; border-color: var(--line-strong); }
+.ag-node.sel { background: var(--raised); border-color: rgba(237, 237, 237, 0.28); }
+.ag-node:focus-visible { outline: 2px solid var(--work); outline-offset: -2px; }
+
+.ag-head, .ag-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ag-head { height: 20px; flex: none; }
+.ag-meta { align-items: baseline; }
+.ag-name, .ag-desc, .ag-act, .ag-model { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-name { font-weight: 500; }
+.ag-node.sub .ag-name { flex: 0 1 auto; max-width: 60%; }
+.ag-desc { flex: 1 1 0; color: var(--text-2); }
+.ag-act { flex: none; height: 18px; padding-left: 16px; font-size: 13px; line-height: 18px; color: var(--text-2); }
+.ag-tool { color: var(--text); }
+.ag-node.needs .ag-tool { color: var(--need); }
+.ag-meta { flex: none; height: 16px; padding-left: 16px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.ag-pct { flex: none; }
+
+/* wide subagent node: two rows, model and context sit at the end of the first */
+.ag-node.compact .ag-meta { position: absolute; right: 12px; top: 9px; padding: 0; }
+.ag-node.compact .ag-head { padding-right: 112px; }
+/* narrow subagent node: no room for the description, it stays in the tooltip */
+.ag-node.sub:not(.compact) .ag-desc { display: none; }
+.ag-node.sub:not(.compact) .ag-name { max-width: none; }
+
+.ag .ag-enter { animation: ag-fade 180ms ease-out; }
+.ag .ag-leave { opacity: 0; pointer-events: none; transition: opacity 180ms ease-out; }
+.ag-still .ag-node, .ag-still .ag-edges path { transition: none; }
+
+@keyframes ag-fade { from { opacity: 0; } }
+@keyframes ag-flow { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ag-flow { display: none; }
+  .ag-node, .ag-edges path, .ag .ag-leave { transition: none; }
+  .ag .ag-enter { animation: none; }
+}

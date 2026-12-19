@@ -1,0 +1,412 @@
+'use strict';
+const { esc, tokens, ago, model, ctxLevel, shortPath, setHtml } = window.UI;
+const api = window.dock;
+const $ = (id) => document.getElementById(id);
+const treeEl = $('tree');
+const detailEl = $('detail');
+const drawer = $('drawer');
+const form = $('settings-form');
+
+let state = null;
+let detail = null;
+let history = null;
+let sel = null;                    // { sid, aid|null }
+const openFinished = new Set();    // sessions whose finished subagents are expanded
+let taskOpen = false;
+let flashId = null, flashUntil = 0;
+
+const NEEDS = new Set(['permission', 'question', 'input', 'asked']);
+const dotClass = (kind) => (NEEDS.has(kind) ? 'needs' : kind === 'working' ? 'working' : 'idle');
+const clock = (ts) => {
+  const d = new Date(ts);
+  return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
+};
+const dur = (ms) => {
+  if (ms < 1000) return ms + 'ms';
+  const s = Math.round(ms / 1000);
+  if (s < 60) return s + 's';
+  if (s < 3600) return Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's';
+  return Math.floor(s / 3600) + 'h ' + String(Math.floor((s % 3600) / 60)).padStart(2, '0') + 'm';
+};
+
+// ---------- top bar ----------
+function renderTop() {
+  const c = state.counts;
+  $('summary').innerHTML =
+    `<b class="num">${c.sessions}</b> agents · <b class="num">${c.working}</b> working` +
+    (c.subagents ? ` · <b class="num">${c.subagents}</b> subagents` : '') +
+    (c.needsYou ? ` · <b class="num need">${c.needsYou}</b> <span class="need">need you</span>` : '');
+  $('today').innerHTML = `<span class="num">${tokens(state.today.total)}</span> tokens today`;
+  $('today').title = `Input ${tokens(state.today.input)} · Output ${tokens(state.today.output)}\nCache read ${tokens(state.today.cacheRead)} · Cache write ${tokens(state.today.cacheWrite)}`;
+  const lim = state.limits;
+  const el = $('limits');
+  const parts = [];
+  if (lim?.fiveHour) parts.push(limitHtml('5h', lim.fiveHour));
+  if (lim?.sevenDay) parts.push(limitHtml('Week', lim.sevenDay));
+  el.hidden = !parts.length;
+  el.innerHTML = parts.join('');
+  for (const i of el.querySelectorAll('i[data-w]')) i.style.width = i.dataset.w + '%';
+  $('src-dir').textContent = state.claudeDir || '~/.claude';
+}
+function limitHtml(label, w) {
+  const pct = Math.round(w.pct);
+  const resets = w.resetsAt ? `Resets ${new Date(w.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
+  return `<span class="lim" title="${esc(resets)}">${label} <span class="mini${pct >= 85 ? ' high' : ''}"><i data-w="${pct}"></i></span><span class="num">${pct}%</span></span>`;
+}
+
+// ---------- tree ----------
+function sessionNode(s) {
+  const lvl = ctxLevel(s.context.pct);
+  const isSel = sel && sel.sid === s.id && !sel.aid;
+  const st = s.state;
+  const running = s.subagents.filter((a) => a.running);
+  const done = s.subagents.filter((a) => !a.running);
+  const showDone = openFinished.has(s.id);
+  const subs = running.length || done.length
+    ? `<div class="subs">${running.map((a) => subNode(s, a)).join('')}${showDone ? done.map((a) => subNode(s, a)).join('') : ''}
+        ${done.length ? `<button class="more" data-more="${esc(s.id)}" type="button">${showDone ? 'Hide' : 'Show'} ${done.length} finished</button>` : ''}</div>`
+    : '';
+  return `<div class="group">
+    <div class="node s${isSel ? ' sel' : ''}" data-sid="${esc(s.id)}" title="Right-click to open its terminal">
+      <span class="dot ${dotClass(st.kind)}"></span>
+      <div class="n-body">
+        <div class="n-line"><span class="n-name">${esc(s.name)}</span><span class="n-model">${esc(model(s.model))}</span></div>
+        <div class="n-state"><span class="lbl${s.needsYou ? ' needs' : ''}">${esc(st.label)}</span>${st.detail ? ' · ' + esc(st.detail) : ''}</div>
+        <div class="n-ctx"><div class="bar ${lvl}"><i data-w="${s.context.pct}"></i></div><span class="num ${lvl}">${s.context.pct}%</span></div>
+      </div>
+    </div>
+    ${subs}
+  </div>`;
+}
+function subNode(s, a) {
+  const isSel = sel && sel.sid === s.id && sel.aid === a.id;
+  return `<div class="node a ${a.running ? 'running' : 'done'}${isSel ? ' sel' : ''}" data-sid="${esc(s.id)}" data-aid="${esc(a.id)}" title="${esc(a.description)}">
+    <span class="dot ${a.running ? 'working' : 'done'}"></span>
+    <div class="n-body"><div class="n-line">
+      <span class="a-type">${esc(a.type)}</span><span class="a-desc">${esc(a.description)}</span>
+      <span class="a-pct num ${a.running ? ctxLevel(a.context.pct) : ''}">${a.running ? a.context.pct + '%' : esc(model(a.model))}</span>
+    </div></div>
+  </div>`;
+}
+function renderTree() {
+  const scroll = treeEl.scrollTop;
+  setHtml(treeEl, `<button class="node home${sel ? '' : ' sel'}" data-home type="button">Home</button>` + (state.sessions.length
+    ? state.sessions.map(sessionNode).join('')
+    : '<div class="empty-tree">No Claude Code sessions are running. Start <code>claude</code> in a terminal and it shows up here.</div>'));
+  for (const i of treeEl.querySelectorAll('.bar i[data-w]')) i.style.width = i.dataset.w + '%';
+  if (flashId && Date.now() < flashUntil) treeEl.querySelector(`.node.s[data-sid="${CSS.escape(flashId)}"]`)?.classList.add('flash');
+  treeEl.scrollTop = scroll;
+}
+
+treeEl.addEventListener('click', (e) => {
+  const more = e.target.closest('[data-more]');
+  if (more) {
+    const id = more.dataset.more;
+    openFinished.has(id) ? openFinished.delete(id) : openFinished.add(id);
+    renderTree();
+    return;
+  }
+  if (e.target.closest('[data-home]')) { goHome(); return; }
+  const n = e.target.closest('.node');
+  if (!n) return;
+  const next = { sid: n.dataset.sid, aid: n.dataset.aid || null };
+  if (sel && sel.sid === next.sid && sel.aid === next.aid) sel = null;   // click again: back to overview
+  else { select(next.sid, next.aid); return; }
+  detail = null;
+  renderTree();
+  refreshDetail();
+});
+
+function select(sid, aid) {
+  sel = { sid, aid: aid || null };
+  taskOpen = false;
+  detail = null;
+  detailEl.scrollTop = 0;
+  renderTree();
+  refreshDetail();
+}
+treeEl.addEventListener('contextmenu', (e) => {
+  const n = e.target.closest('.node[data-sid]');
+  if (!n) return;
+  e.preventDefault();
+  openTerminal(n.dataset.sid);
+});
+
+function goHome() {
+  sel = null;
+  detail = null;
+  detailEl.scrollTop = 0;
+  renderTree();
+  renderDetail();
+}
+
+function openTerminal(sid) {
+  if (api.focusTerminal) api.focusTerminal(sid);
+}
+
+// ---------- detail ----------
+async function refreshDetail() {
+  if (!sel) { detail = null; renderDetail(); return; }
+  const want = sel;
+  const d = await api.getDetail(want.sid, want.aid);
+  if (sel !== want) return;               // selection changed meanwhile
+  detail = d;
+  renderDetail();
+}
+
+function renderDetail() {
+  const scroll = detailEl.scrollTop;
+  const page = !sel ? [overviewHtml(), '']
+    : detail ? detailHtml(detail)
+    : [sessionGone() ? '<p class="ov-sub">This agent is no longer running</p>' : '', ''];
+  window.Answer.draw(topEl, page[0]);
+  renderGraph();
+  window.Answer.draw(bottomEl, page[1]);
+  for (const i of detailEl.querySelectorAll('[data-w]')) i.style.width = i.dataset.w + '%';
+  for (const i of detailEl.querySelectorAll('[data-h]')) i.style.height = i.dataset.h + '%';
+  detailEl.scrollTop = scroll;
+}
+
+// The selected agent with its running subagents. It sits between the two redrawn halves of the
+// page and is never replaced, so the 1 s refresh doesn't interrupt hover, focus or movement.
+const topEl = document.createElement('div');
+const graphSec = document.createElement('section');
+const bottomEl = document.createElement('div');
+graphSec.className = 'block';
+graphSec.hidden = true;
+graphSec.innerHTML = '<h2>Working now</h2><div></div><p class="ov-sub">No subagents running</p>';
+detailEl.replaceChildren(topEl, graphSec, bottomEl);
+const [, graphEl, noSubs] = graphSec.children;
+const graph = window.AgentGraph.create(graphEl, { onSelect: ({ sid, aid }) => select(sid, aid) });
+function renderGraph() {
+  const s = sel && detail && state?.sessions.find((x) => x.id === sel.sid);
+  graphSec.hidden = !s;
+  if (!s) return;
+  const any = s.subagents.some((a) => a.running);
+  graphEl.hidden = !any;
+  noSubs.hidden = any;
+  if (any) graph.update({ ...state, sessions: [s] }, sel);
+}
+function sessionGone() { return state && sel && !state.sessions.some((s) => s.id === sel.sid); }
+
+function nowBlock(d) {
+  const s = d.session;
+  if (d.kind === 'subagent') {
+    const a = d.subagent;
+    const run = d.events.find((e) => e.running);
+    if (!a || !a.running) return `<section class="now"><div class="now-label"><span class="dot done"></span>Finished</div>
+      <div class="now-time">${a ? ago(a.lastTs, d.now) + ' ago' : ''}</div></section>`;
+    return `<section class="now"><div class="now-label"><span class="dot working"></span>Working</div>
+      <div class="now-what">${run ? `<span class="tool">${esc(run.name)}</span> <span class="arg">${esc(run.detail)}</span>` : 'Thinking'}</div>
+      ${run ? `<div class="now-time">Running for ${dur(run.durationMs)}</div>` : ''}</section>`;
+  }
+  const st = s.state;
+  const needs = s.needsYou;
+  const [tool, ...rest] = (st.detail || '').split(': ');
+  const what = st.kind === 'question' && st.approvalId ? ''   // the form below shows the question
+    : st.kind === 'asked' ? `<span class="asked">${esc(st.detail)}</span>`
+    : st.detail
+    ? (rest.length ? `<span class="tool">${esc(tool)}</span> <span class="arg">${esc(rest.join(': '))}</span>` : esc(st.detail))
+    : (st.kind === 'idle' ? 'Waiting for your next prompt' : '');
+  const form = window.Answer.html(s, state, { alwaysReply: true });
+  const approve = form ? `<div class="now-form">${form}</div>`
+    : (needs ? `<div class="approve"><button class="btn" data-terminal="${esc(s.id)}" type="button">Open terminal</button></div>` : '');
+  return `<section class="now">
+    <div class="now-label${needs ? ' needs' : ''}"><span class="dot ${dotClass(st.kind)}"></span>${esc(st.label)}${st.from ? ' · ' + esc(st.from) : ''}</div>
+    ${what ? `<div class="now-what">${what}</div>` : ''}
+    <div class="now-time">For ${ago(s.since, d.now)}</div>
+    ${approve}
+  </section>`;
+}
+
+function detailHtml(d) {
+  const s = d.session;
+  const a = d.subagent;
+  const title = d.kind === 'subagent' ? `${a?.type || 'Subagent'}${a?.description ? ' · ' + a.description : ''}` : s?.name || 'Agent';
+  const dot = d.kind === 'subagent' ? (a?.running ? 'working' : 'done') : dotClass(s?.state.kind);
+  const meta = [
+    model(d.model),
+    d.kind === 'subagent' ? `in ${esc(s?.name || '')}` : `<span title="${esc(s?.cwd)}">${esc(shortPath(s?.cwd))}</span>`,
+    a?.background ? 'background' : '',
+  ].filter(Boolean).map((x) => `<span>${x}</span>`).join('');
+  const lvl = ctxLevel(d.context.pct);
+  const t = d.tokens;
+
+  const figures = `<section class="figures">
+    <div class="fig"><div class="k">Context</div>
+      <div class="v ${lvl === 'low' ? '' : 'num ' + lvl}">${d.context.pct}%</div>
+      <div class="bar ${lvl}"><i data-w="${d.context.pct}"></i></div>
+      <div class="s">${tokens(d.context.tokens)} of ${tokens(d.context.limit)} tokens</div></div>
+    <div class="fig"><div class="k">Tokens</div><div class="v">${tokens(t.total)}</div><div class="s">all input and output</div></div>
+    <div class="fig"><div class="k">Output</div><div class="v">${tokens(t.output)}</div><div class="s">written by the model</div></div>
+    <div class="fig"><div class="k">${d.kind === 'session' ? 'Subagents' : 'Cache read'}</div>
+      <div class="v">${d.kind === 'session' ? (s?.subagents.filter((x) => x.running).length ?? 0) : tokens(t.cacheRead)}</div>
+      <div class="s">${d.kind === 'session' ? 'running now' : 'reused context'}</div></div>
+  </section>`;
+
+  const task = d.kind === 'subagent' && d.task
+    ? `<section class="block"><h2>Task</h2><div class="task${taskOpen ? ' open' : ''}">${esc(d.task)}</div>
+        ${d.task.length > 400 ? `<button class="link" data-task type="button">${taskOpen ? 'Show less' : 'Show all'}</button>` : ''}</section>`
+    : '';
+
+  const items = d.events.map((e) => {
+    if (e.kind === 'tool') {
+      const cls = e.running ? 'running' : e.error ? 'error' : '';
+      return `<li class="${cls}"><span class="t num">${clock(e.ts)}</span>
+        <span class="dot ${e.running ? 'working' : e.error ? 'error' : 'done'}"></span>
+        <div class="body"><span class="tool">${esc(e.name)}</span> <span class="arg">${esc(e.detail)}</span></div>
+        <span class="dur num">${e.running ? dur(e.durationMs) : e.endTs ? dur(e.durationMs) : ''}</span></li>`;
+    }
+    const you = e.kind === 'prompt';
+    return `<li class="${you ? 'you' : ''}"><span class="t num">${clock(e.ts)}</span><span class="bar-marker"></span>
+      <div class="body"><div class="who">${you ? (d.kind === 'subagent' ? 'Task' : 'You') : 'Claude'}</div><div class="msg">${esc(e.text)}</div></div><span></span></li>`;
+  }).join('');
+
+  const actions = d.kind === 'session'
+    ? `<div class="d-actions"><button class="btn" data-terminal="${esc(d.sessionId)}" type="button">Open terminal</button></div>`
+    : '';
+  return [`<header class="d-head"><div class="d-title"><h1><span class="dot ${dot}"></span><span class="t">${esc(title)}</span></h1>
+      <div class="d-meta">${meta}</div></div>${actions}</header>
+    ${nowBlock(d)}`,
+  `${figures}
+    ${task}
+    <section class="block"><h2>Activity</h2>${items ? `<ol class="tl">${items}</ol>` : '<p class="ov-sub">Nothing recorded yet</p>'}</section>`];
+}
+
+window.Answer.bind(detailEl, () => { if (detail) refreshDetail(); });
+detailEl.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.terminal) openTerminal(b.dataset.terminal);
+  else if ('task' in b.dataset) { taskOpen = !taskOpen; renderDetail(); }
+});
+
+// ---------- home (nothing selected) ----------
+const dateFmt = (ts, opts) => new Date(ts).toLocaleDateString('en-GB', opts);
+const dayTs = (key) => new Date(key + 'T12:00:00').getTime();
+const count = (n) => Number(n || 0).toLocaleString('en-US');
+const plural = (n, word) => `${count(n)} ${word}${n === 1 ? '' : 's'}`;
+const fig = (k, v, s) => `<div class="fig"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+
+function overviewHtml() {
+  if (!state) return '';
+  const t = state.today;
+  const burn = state.burn;
+  const limitAt = burn?.tokensPerMin && burn.projectedLimitAt
+    ? 'limit around ' + new Date(burn.projectedLimitAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+    : 'average of the last 15 min';
+  return `<h1 class="ov-title">Today</h1>
+    <p class="ov-sub">Select an agent or subagent to see what it is doing right now</p>
+    <section class="figures">
+      ${fig('Tokens', tokens(t.total), `${tokens(t.cacheRead)} of it cache reads`)}
+      ${fig('Output', tokens(t.output), 'written by the models')}
+      ${fig('Tokens per minute', tokens(burn?.tokensPerMin || 0), limitAt)}
+      ${fig('Agents', state.counts.sessions, `${state.counts.working} working · ${plural(state.counts.subagents, 'subagent')}`)}
+    </section>
+    ${chartHtml()}
+    ${history?.allTime ? allTimeHtml(history) : '<p class="ov-sub">Reading past sessions</p>'}`;
+}
+
+function chartHtml() {
+  // Live numbers for today; the history scan only runs every 30 s.
+  const days = (history?.days?.length ? history.days : state.days).map((x) => (x.key === state.today.key ? state.today : x));
+  const max = Math.max(1, ...days.map((x) => x.total));
+  const n = days.length;
+  const step = n > 10 ? 5 : 1;
+  const cols = days.map((x, i) => {
+    const label = (n - 1 - i) % step === 0 ? dateFmt(dayTs(x.key), { day: 'numeric', month: 'short' }) : '';
+    const tip = `${dateFmt(dayTs(x.key), { weekday: 'long', day: 'numeric', month: 'long' })}\n${tokens(x.total)} tokens, ${tokens(x.output)} output`;
+    return `<div class="col${i === n - 1 ? ' today' : ''}" title="${esc(tip)}"><div class="plot"><i data-h="${x.total ? Math.max(1, (x.total / max) * 100).toFixed(1) : 0}"></i></div><span class="lb">${label}</span></div>`;
+  }).join('');
+  return `<section class="chart"><div class="chart-head"><h2>Tokens per day, last ${n} days</h2><span class="num">peak ${tokens(max)}</span></div>
+    <div class="cols">${cols}</div></section>`;
+}
+
+function allTimeHtml(h) {
+  const a = h.allTime;
+  const w = h.waits;
+  const sub = [
+    a.since ? `Since ${dateFmt(a.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : '',
+    plural(a.activeDays, 'active day'),
+    a.busiestDay ? `busiest ${dateFmt(dayTs(a.busiestDay.key), { day: 'numeric', month: 'long' })} with ${tokens(a.busiestDay.total)}` : '',
+  ].filter(Boolean).join(' · ');
+  const row = (name, under, v1, v2, tip = '') => `<li${tip ? ` title="${esc(tip)}"` : ''}><span class="nm">${esc(name)}${under ? `<div class="sub">${esc(under)}</div>` : ''}</span><span class="num">${v1}</span><span class="num">${v2}</span></li>`;
+  const list = (title, c1, c2, rows) => `<section class="block"><h2>${title}</h2><ul class="list-rows"><li class="hd"><span></span><span>${c1}</span><span>${c2}</span></li>${rows.join('')}</ul></section>`;
+  const share = (x) => { const p = (x / Math.max(1, a.total)) * 100; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; };
+
+  return `<h1 class="ov-title">All time</h1>
+    <p class="ov-sub" title="Counted from the Claude Code transcripts on this computer">${esc(sub)}</p>
+    <section class="figures">
+      ${fig('Tokens', tokens(a.total), `${tokens(a.input)} input · ${tokens(a.output)} output · ${tokens(a.cacheRead)} cache reads`)}
+      ${fig('Sessions', count(a.sessions), `${plural(a.prompts, 'prompt')} · ${plural(a.subagents, 'subagent')}`)}
+      ${fig('Tool calls', count(a.toolCalls), `${count(a.toolErrors)} failed`)}
+      ${fig('Waited on you', w.totalWaitMs ? dur(w.totalWaitMs) : '0s', w.count ? `${plural(w.count, 'time')} · longest ${dur(w.longestWaitMs)}` : 'approvals and questions')}
+    </section>
+    <div class="split">
+      ${list('Projects', 'Tokens', 'Output', h.projects.slice().sort((x, y) => y.tokens.total - x.tokens.total).slice(0, 8)
+        .map((p) => row(shortPath(p.project), `${plural(p.sessions, 'session')} · active ${ago(p.lastActive)} ago`, tokens(p.tokens.total), tokens(p.tokens.output), p.project)))}
+      ${list('Models', 'Tokens', 'Share', a.models.map((m) => row(model(m.model), '', tokens(m.total), share(m.total), m.model)))}
+      ${list('Recent sessions', 'Tokens', 'Tools', h.sessions.slice(0, 8)
+        .map((x) => row(x.title, `${shortPath(x.project)} · ${ago(x.end)} ago`, tokens(x.tokens.total), count(x.toolCalls), x.title)))}
+      ${list('Tools', 'Calls', 'Failed', h.tools.slice(0, 8).map((x) => row(x.name, '', count(x.calls), count(x.errors))))}
+    </div>`;
+}
+
+// ---------- focus from the floating window ----------
+function focusSession(id) {
+  sel = { sid: id, aid: null };
+  detail = null;
+  flashId = id;
+  flashUntil = Date.now() + 1600;
+  if (state) renderTree();
+  treeEl.querySelector(`.node.s[data-sid="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  refreshDetail();
+}
+
+// ---------- settings ----------
+function fillSettings(s) {
+  if (!s) return;
+  for (const el of form.elements) {
+    if (!el.name || !(el.name in s) || el === document.activeElement) continue;
+    if (el.type === 'checkbox') el.checked = !!s[el.name];
+    else el.value = String(s[el.name]);
+  }
+}
+form.addEventListener('change', (e) => {
+  const el = e.target;
+  if (!el.name) return;
+  let v;
+  if (el.type === 'checkbox') v = el.checked;
+  else if (el.type === 'number' || el.name === 'contextLimit') { v = Number(el.value); if (!Number.isFinite(v)) return; }
+  else v = el.value.trim();
+  api.setSettings({ [el.name]: v }).then(fillSettings);
+});
+form.addEventListener('submit', (e) => e.preventDefault());
+$('btn-settings').addEventListener('click', () => { drawer.hidden = !drawer.hidden; });
+$('btn-close').addEventListener('click', () => { drawer.hidden = true; });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!drawer.hidden) drawer.hidden = true;
+  else if (sel) goHome();
+});
+
+// ---------- wiring ----------
+function onState(next) {
+  if (!next) return;
+  state = next;
+  renderTop();
+  renderTree();
+  if (sel) refreshDetail(); else renderDetail();
+}
+api.onState(onState);
+api.onSettings(fillSettings);
+api.onFocusSession(focusSession);
+if (api.onHistory) api.onHistory((h) => { history = h; if (!sel) renderDetail(); });
+api.getState().then(onState);
+// Windows Terminal's own default profile decides there, so the choice is only offered elsewhere.
+api.listTerminals().then((list) => {
+  for (const t of list) form.elements.terminal.append(new Option(t.name, t.id));
+  $('terminal-row').hidden = !list.length;
+  return api.getSettings();
+}).then(fillSettings);
+if (api.getHistory) api.getHistory().then((h) => { history = h; if (!sel) renderDetail(); });
