@@ -128,3 +128,8 @@ footer { background: var(--foot); color: #c5cdd0; padding: 40px var(--edge); fon
   .who td:nth-of-type(1)::before { content: 'Claude Code'; } .who td:nth-of-type(2)::before { content: 'Other agents'; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .t { animation: show 200ms ease-out; } #run { transition: none; } .btn { transition: none; } }
+
+.qa { display: grid; grid-template-columns: 1fr 1fr; gap: 40px clamp(32px, 6vw, 96px); margin-top: clamp(32px, 4vw, 64px); }
+.qa h3 { font-size: 1.375rem; line-height: 1.25; letter-spacing: -.02em; font-weight: 700; }
+.qa p { margin-top: 12px; max-width: 34em;  }
+@media (max-width: 900px) { .qa { grid-template-columns: 1fr; } }

@@ -1,0 +1,33 @@
+# Agent Monitor
+
+> Free desktop app that shows every coding agent running in your terminals: Claude Code, Codex, Gemini CLI, Copilot CLI, OpenCode, Aider and more. Answer Claude Code prompts without switching windows. Windows, macOS and Linux.
+
+## What is Agent Monitor?
+
+Agent Monitor is a free, open source desktop app for people who run AI coding agents in a terminal. A small floating window lists every agent that is running, and a larger window shows what Claude Code is doing.
+
+## How do I see all my Claude Code sessions in one place?
+
+Start Agent Monitor while Claude Code runs in any terminal. Every session and subagent appears by itself, with its current tool, model, context use and tokens. Nothing has to be set up for that.
+
+## Can I approve Claude Code permission prompts without opening the terminal?
+
+Yes. Press Connect once, and permission prompts and questions appear in the window with the full command. You can allow, deny or answer there, or leave it for the terminal.
+
+## Which coding agents does it find?
+
+Claude Code, Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. You can add the command of any other agent in Settings.
+
+## Does it send my code or prompts anywhere?
+
+No. It reads files and the list of running programs on your own computer. It has no account and no tracking.
+
+## What does it cost?
+
+Nothing. It is open source under the MIT license.
+
+## Links
+
+- [Website and downloads](https://xstanler.github.io/agent-monitor/)
+- [Source code and full documentation](https://github.com/xStanler/agent-monitor): what works with each agent and on each system
+- [Releases](https://github.com/xStanler/agent-monitor/releases)

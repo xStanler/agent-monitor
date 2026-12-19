@@ -3,9 +3,134 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Monitor for command line coding agents</title>
-<meta http-equiv="refresh" content="0; url=supergraphic/">
-<link rel="canonical" href="supergraphic/">
+<title>Agent Monitor: see all your AI coding agents in one window</title>
+<link rel="canonical" href="https://xstanler.github.io/agent-monitor/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Agent Monitor">
+<meta property="og:title" content="Agent Monitor: see all your AI coding agents in one window">
+<meta property="og:description" content="Free app that shows the coding agents in your terminals in one floating window. Claude Code, Codex, Gemini CLI and more, on Windows, macOS and Linux.">
+<meta property="og:url" content="https://xstanler.github.io/agent-monitor/">
+<meta property="og:image" content="https://xstanler.github.io/agent-monitor/shared/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Agent Monitor. See every coding agent you have running">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "SoftwareApplication", "@id": "https://xstanler.github.io/agent-monitor/#app", "name": "Agent Monitor", "url": "https://xstanler.github.io/agent-monitor/", "description": "Free desktop app that shows every coding agent running in your terminals: Claude Code, Codex, Gemini CLI, Copilot CLI, OpenCode, Aider and more. Answer Claude Code prompts without switching windows. Windows, macOS and Linux.", "applicationCategory": "DeveloperApplication", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "license": "https://opensource.org/license/mit", "downloadUrl": "https://xstanler.github.io/agent-monitor/#download", "image": "https://xstanler.github.io/agent-monitor/shared/og.png", "author": {"@type": "Person", "name": "Stanisław Chmielewski", "url": "https://github.com/xStanler"}, "sameAs": "https://github.com/xStanler/agent-monitor"}, {"@type": "WebSite", "name": "Agent Monitor", "url": "https://xstanler.github.io/agent-monitor/"}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What is Agent Monitor?", "acceptedAnswer": {"@type": "Answer", "text": "Agent Monitor is a free, open source desktop app for people who run AI coding agents in a terminal. A small floating window lists every agent that is running, and a larger window shows what Claude Code is doing."}}, {"@type": "Question", "name": "How do I see all my Claude Code sessions in one place?", "acceptedAnswer": {"@type": "Answer", "text": "Start Agent Monitor while Claude Code runs in any terminal. Every session and subagent appears by itself, with its current tool, model, context use and tokens. Nothing has to be set up for that."}}, {"@type": "Question", "name": "Can I approve Claude Code permission prompts without opening the terminal?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Press Connect once, and permission prompts and questions appear in the window with the full command. You can allow, deny or answer there, or leave it for the terminal."}}, {"@type": "Question", "name": "Which coding agents does it find?", "acceptedAnswer": {"@type": "Answer", "text": "Claude Code, Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. You can add the command of any other agent in Settings."}}, {"@type": "Question", "name": "Does it send my code or prompts anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No. It reads files and the list of running programs on your own computer. It has no account and no tracking."}}, {"@type": "Question", "name": "What does it cost?", "acceptedAnswer": {"@type": "Answer", "text": "Nothing. It is open source under the MIT license."}}]}]}</script>
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Free app that shows the coding agents in your terminals in one floating window. Claude Code, Codex, Gemini CLI and more, on Windows, macOS and Linux.">
+<script src="shared/theme.js"></script>
+<link rel="icon" href="shared/icon.png">
+<link rel="preload" href="shared/adventor-bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
 </head>
-<body><p><a href="supergraphic/">Agent Monitor</a></p></body>
+<body>
+<a class="skip" href="#download">Skip to downloads</a>
+<a class="get" href="#download">Download</a>
+<header class="nav">
+  <a class="logo" href="#top">Agent Monitor</a>
+  <nav><a href="#answer">What it does</a><a href="#agents">Agents</a><a href="https://github.com/xStanler/agent-monitor">GitHub</a><button id="theme" type="button" hidden></button></nav>
+</header>
+<main id="top">
+  <section class="hero">
+    <div class="scene" id="scene">
+      <picture><source data-dark="(max-width: 900px)" media="(max-width: 900px) and (prefers-color-scheme: dark)" srcset="darkm-on.webp"><source data-dark="all" media="(prefers-color-scheme: dark)" srcset="dark-on.webp"><source media="(max-width: 900px)" srcset="roomm-on.webp"><img src="room-on.webp" width="1920" height="1080" fetchpriority="high" alt="Five stripes painted on the wall of a room lead to a round opening with glossy balls inside. The largest one glows orange."></picture>
+      <picture class="calm"><source data-dark="(max-width: 900px)" media="(max-width: 900px) and (prefers-color-scheme: dark)" srcset="darkm-off.webp"><source data-dark="all" media="(prefers-color-scheme: dark)" srcset="dark-off.webp"><source media="(max-width: 900px)" srcset="roomm-off.webp"><img src="room-off.webp" width="1920" height="1080" alt=""></picture>
+      <button class="orb" id="orb" type="button" aria-label="Answer the waiting agent"></button>
+      <p class="wall" aria-live="polite"><span id="state">One agent is waiting for you</span> <button id="answer-it" type="button">Answer it</button></p>
+    </div>
+    <div class="pitch">
+      <h1>See every coding agent you have running</h1>
+      <p>Agent Monitor is a small floating window for the agents in your terminals: Claude Code, Codex, Gemini CLI, Aider and others. When Claude Code needs an answer, you give it there.</p>
+      <div class="actions"><a class="btn" data-dl-main href="#download">Download</a><a class="quiet" href="https://github.com/xStanler/agent-monitor">Source on GitHub</a></div>
+    </div>
+  </section>
+
+  <svg class="line" id="line" aria-hidden="true"></svg>
+
+  <section class="body" id="answer">
+    <h2>Answer Claude Code from where you are</h2>
+    <ul class="ways">
+      <li><h3>Allow or deny a command</h3><p>You read the full command first.</p></li>
+      <li><h3>Pick an option</h3><p>Or write your own answer to Claude's question.</p></li>
+      <li><h3>Send the next message</h3><p>It is typed into the agent's own terminal.</p></li>
+      <li><h3>Open the right terminal</h3><p>Click an agent and its terminal comes to the front.</p></li>
+    </ul>
+  </section>
+
+  <section class="body two">
+    <div><h2>Hidden until it matters</h2><p>Behind a fullscreen app the window goes away. If an agent needs you, a small icon with a blinking dot appears in the corner, and clicks pass straight through it.</p></div>
+    <div><h2>It stays on your computer</h2><p>Agent Monitor reads the files Claude Code keeps on your disk and the list of running programs. It has no account and sends nothing anywhere.</p></div>
+  </section>
+
+  <section class="body" id="agents">
+    <h2>Which agents it knows</h2>
+    <div class="scroll" tabindex="0" role="region" aria-label="Supported agents table"><table class="who">
+      <thead><tr><td></td><th scope="col">Claude Code</th><th scope="col">Other agents</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">See that it runs, and since when</th><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Bring its terminal to the front</th><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Start it in a new terminal</th><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">See what it is doing, its subagents and context</th><td>Yes</td><td>Not yet</td></tr>
+        <tr><th scope="row">Answer it from the window</th><td>Yes</td><td>Not yet</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Found by name: Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. You can add the command of any other agent in Settings.</p>
+  </section>
+
+  <section class="body" id="works">
+    <h2>What works where</h2>
+    <div class="scroll" tabindex="0" role="region" aria-label="Compatibility table"><table>
+      <thead><tr><td></td><th scope="col">Windows</th><th scope="col">macOS</th><th scope="col">Linux</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">See agents, answer Claude Code</th><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Hide behind fullscreen apps</th><td>Yes</td><td>Yes</td><td>X11 only</td></tr>
+        <tr><th scope="row">Open an agent's terminal</th><td>Windows Terminal, VS Code</td><td>Ghostty, iTerm2, Terminal</td><td>X11 only</td></tr>
+        <tr><th scope="row">Type a reply to idle Claude Code</th><td>Yes</td><td>Ghostty, iTerm2, Terminal, tmux, WezTerm, kitty</td><td>tmux, WezTerm, kitty</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">The macOS and Linux versions are new and have had little testing. <a href="https://github.com/xStanler/agent-monitor/issues">Report a problem</a></p>
+  </section>
+
+  <section class="download" id="download">
+    <div class="body"><h2>Download</h2><p class="free">Free and open source. <span data-version></span></p></div>
+    <div class="rows" id="rows">
+      <a class="row r0" data-dl="win" href="https://github.com/xStanler/agent-monitor/releases"><b>Windows</b><span>10 and 11, installer</span><i data-size></i></a>
+      <a class="row r1" data-dl="mac-arm" href="https://github.com/xStanler/agent-monitor/releases"><b>macOS</b><span>Apple silicon, M1 and newer</span><i data-size></i></a>
+      <a class="row r2" data-dl="mac-x64" href="https://github.com/xStanler/agent-monitor/releases"><b>macOS</b><span>Intel</span><i data-size></i></a>
+      <a class="row r3" data-dl="deb" href="https://github.com/xStanler/agent-monitor/releases"><b>Linux</b><span>Ubuntu and Debian, .deb</span><i data-size></i></a>
+      <a class="row r4" data-dl="appimage" href="https://github.com/xStanler/agent-monitor/releases"><b>Linux</b><span>Others, .AppImage</span><i data-size></i></a>
+    </div>
+    <div class="body first">
+    <div class="cmds">
+      <h3>Or install it from a terminal</h3>
+      <p>The command downloads the newest version, checks that it arrived intact and installs it. <a href="https://github.com/xStanler/agent-monitor/tree/main/site">Read the scripts</a></p>
+      <div class="cmd"><b>Windows, in PowerShell</b><code>irm https://xstanler.github.io/agent-monitor/install.ps1 | iex</code><button type="button" data-copy>Copy</button></div>
+      <div class="cmd"><b>macOS and Linux</b><code>curl -fsSL https://xstanler.github.io/agent-monitor/install.sh | sh</code><button type="button" data-copy>Copy</button></div>
+    </div>
+      <h2>The first start</h2>
+      <p>The app has no paid certificate, so your system warns you once.</p>
+      <dl>
+        <div><dt>Windows</dt><dd>Choose More info, then Run anyway</dd></div>
+        <div><dt>macOS</dt><dd>Open it once, then go to System Settings, Privacy &amp; Security, Open Anyway</dd></div>
+        <div><dt>Linux</dt><dd>Make the AppImage executable. The .deb needs nothing</dd></div>
+      </dl>
+      <p>Then press Connect in the app. It adds two entries to Claude Code's settings, after saving a backup, so you can answer its prompts. Other agents need no setup.</p>
+    </div>
+  </section>
+  <section class="body" id="questions">
+    <h2>Questions</h2>
+    <div class="qa">
+      <div><h3>What is Agent Monitor?</h3><p>Agent Monitor is a free, open source desktop app for people who run AI coding agents in a terminal. A small floating window lists every agent that is running, and a larger window shows what Claude Code is doing.</p></div>
+      <div><h3>How do I see all my Claude Code sessions in one place?</h3><p>Start Agent Monitor while Claude Code runs in any terminal. Every session and subagent appears by itself, with its current tool, model, context use and tokens. Nothing has to be set up for that.</p></div>
+      <div><h3>Can I approve Claude Code permission prompts without opening the terminal?</h3><p>Yes. Press Connect once, and permission prompts and questions appear in the window with the full command. You can allow, deny or answer there, or leave it for the terminal.</p></div>
+      <div><h3>Which coding agents does it find?</h3><p>Claude Code, Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, Aider, Amp, goose, Qwen Code, Crush, Droid, Kiro CLI, Cline, Kimi Code and Auggie. You can add the command of any other agent in Settings.</p></div>
+      <div><h3>Does it send my code or prompts anywhere?</h3><p>No. It reads files and the list of running programs on your own computer. It has no account and no tracking.</p></div>
+      <div><h3>What does it cost?</h3><p>Nothing. It is open source under the MIT license.</p></div>
+    </div>
+  </section>
+</main>
+<footer><p>Made by Stanisław Chmielewski. MIT license. An independent project, not made or endorsed by the makers of these agents.</p><p><a href="dynamism/">See the other design of this page</a></p></footer>
+<script src="shared/download.js" defer></script>
+<script src="page.js" defer></script>
+</body>
 </html>

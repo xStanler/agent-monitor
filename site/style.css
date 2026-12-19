@@ -1,5 +1,5 @@
-@font-face { font-family: Adventor; src: url(../shared/adventor-regular.woff2) format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: Adventor; src: url(../shared/adventor-bold.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: Adventor; src: url(shared/adventor-regular.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: Adventor; src: url(shared/adventor-bold.woff2) format('woff2'); font-weight: 700; font-display: swap; }
 :root {
   --ink: #141d3a; --cobalt: #234fc4; --mid: #5585ee; --work: #8fb4ff; --pale: #c9dbff; --page: #e3e9f8; --soft: #46507a; --need: #f2a93b;
   --s0: #141d3a; --s1: #234fc4; --s2: #5585ee; --s3: #8fb4ff; --s4: #c9dbff;
@@ -140,3 +140,9 @@ footer { padding: 48px var(--edge) 56px; font-size: .9375rem; color: var(--soft)
   .who td:nth-of-type(1)::before { content: 'Claude Code'; } .who td:nth-of-type(2)::before { content: 'Other agents'; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .row b, .btn { transition: none; } .calm { transition-duration: 200ms; } }
+
+.qa { display: grid; grid-template-columns: 1fr 1fr; gap: 40px clamp(32px, 6vw, 96px); margin-top: clamp(32px, 4vw, 64px); }
+.qa h3 { font-size: 1.375rem; line-height: 1.25; letter-spacing: -.02em; font-weight: 700; }
+.qa p { margin-top: 12px; max-width: 34em; color: var(--soft); }
+@media (max-width: 900px) { .qa { grid-template-columns: 1fr; } }
+#questions { padding-right: var(--edge); }
