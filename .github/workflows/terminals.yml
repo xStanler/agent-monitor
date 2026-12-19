@@ -33,3 +33,11 @@ jobs:
         env:
           TEST_TERMINALS: '1'
           TEST_TERMINAL: ${{ matrix.terminal }}
+      - if: always()
+        run: screencapture -x screen.png
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-${{ matrix.terminal }}
+          path: screen.png
+          retention-days: 3
