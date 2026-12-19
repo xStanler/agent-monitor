@@ -4,19 +4,22 @@
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'   # the progress bar makes Windows PowerShell download very slowly
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-  $repo = 'https://api.github.com/repos/xStanler/agent-monitor/releases/latest'
-  try { $release = Invoke-RestMethod $repo -UseBasicParsing } catch { Write-Host 'No released version was found. See https://github.com/xStanler/agent-monitor/releases'; return }
-  $file = $release.assets | Where-Object { $_.name -match 'Setup.*\.exe$' } | Select-Object -First 1
-  $sums = $release.assets | Where-Object { $_.name -eq 'SHA256SUMS.txt' } | Select-Object -First 1
-  if (-not $file -or -not $sums) { Write-Host 'The newest version has no Windows installer.'; return }
+  $repo = 'https://github.com/xStanler/agent-monitor'
+  # releases/latest leads to .../tag/v1.2.3. GitHub's API would do too, but shared networks run into its limit.
+  try {
+    $r = [Net.WebRequest]::Create("$repo/releases/latest"); $r.Method = 'HEAD'; $r.UserAgent = 'agent-monitor-install'
+    $answer = $r.GetResponse(); $tag = $answer.ResponseUri.Segments[-1]; $answer.Close()
+  } catch { Write-Host "GitHub could not be reached: $($_.Exception.Message)"; return }
+  if ($tag -notmatch '^v\d') { Write-Host "No released version was found. See $repo/releases"; return }
+  $name = "AgentMonitor-Setup-$($tag.Substring(1))-x64.exe"
   $dir = Join-Path ([IO.Path]::GetTempPath()) ('agent-monitor-' + [Guid]::NewGuid())
   New-Item -ItemType Directory $dir | Out-Null
   try {
-    $exe = Join-Path $dir $file.name
-    Write-Host "Downloading $($file.name)"
-    Invoke-WebRequest $file.browser_download_url -OutFile $exe -UseBasicParsing
-    Invoke-WebRequest $sums.browser_download_url -OutFile "$dir\sums.txt" -UseBasicParsing
-    $line = Get-Content "$dir\sums.txt" | Where-Object { $_.EndsWith(" $($file.name)") -or $_.EndsWith("*$($file.name)") } | Select-Object -First 1
+    $exe = Join-Path $dir $name
+    Write-Host "Downloading $name"
+    Invoke-WebRequest "$repo/releases/download/$tag/$name" -OutFile $exe -UseBasicParsing
+    Invoke-WebRequest "$repo/releases/download/$tag/SHA256SUMS.txt" -OutFile "$dir\sums.txt" -UseBasicParsing
+    $line = Get-Content "$dir\sums.txt" | Where-Object { $_.EndsWith(" $name") -or $_.EndsWith("*$name") } | Select-Object -First 1
     if (-not $line -or $line.Split(' ')[0] -ne (Get-FileHash $exe -Algorithm SHA256).Hash) { Write-Host 'The download is damaged, so nothing was installed. Try again.'; return }
     Write-Host 'Installing'
     $p = Start-Process $exe -Wait -PassThru

@@ -12,7 +12,9 @@
   if (os) main.textContent = 'Download for ' + FILES[os][1];
   // Macs come with two kinds of chip and a browser can't tell which, so they choose from the list.
   const direct = os && os !== 'mac-arm';
-  fetch('https://api.github.com/repos/xStanler/agent-monitor/releases/latest').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((rel) => {
+  const get = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+  // release.json is written when the site is deployed. GitHub's API is limited per network, so it only stands in.
+  get(new URL('release.json', document.currentScript.src)).catch(() => get('https://api.github.com/repos/xStanler/agent-monitor/releases/latest')).then((rel) => {
     for (const a of document.querySelectorAll('[data-dl]')) {
       const f = rel.assets.find((x) => FILES[a.dataset.dl][0].test(x.name));
       if (!f) continue;

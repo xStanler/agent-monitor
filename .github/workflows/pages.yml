@@ -4,19 +4,35 @@ on:
     branches: [main]
     paths: ['site/**', '.github/workflows/pages.yml']
   workflow_dispatch:
+  release:
+    types: [published, unpublished, deleted]
 permissions:
   contents: read
+  actions: write
   pages: write
   id-token: write
-concurrency: pages
+concurrency: pages-${{ github.event_name == 'release' }}
 jobs:
+  # A release runs on its tag, and only main may deploy: start this workflow again there.
+  again:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
   deploy:
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # The download buttons read this file, so visitors don't need GitHub's limited API.
+      - run: gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '{tag_name, assets:[.assets[]|{name,size,browser_download_url}]}' > site/shared/release.json || rm -f site/shared/release.json
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
