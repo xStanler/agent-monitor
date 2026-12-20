@@ -26,7 +26,8 @@ const { Vault, findVault } = require('./vault');
 const { createNotifier, NOTIFY_DEFAULTS } = require('./notify');
 const { resolve: resolveAccent } = require('./accent');
 
-if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+const singleInstance = require('./single-instance');
+if (!singleInstance.acquire(app)) { app.quit(); process.exit(0); }
 app.setAppUserModelId('AgentMonitor'); // matches the Start menu shortcut, which Windows needs to show notifications
 
 // ---------- settings ----------
@@ -672,7 +673,7 @@ ipcMain.handle('terminal:focus', (_e, sessionId) => openTerminalFor(sessionId));
 ipcMain.handle('approval:decide', (_e, id, decision, message) => (approvals ? approvals.decide(id, decision, message) : false));
 
 // ---------- lifecycle ----------
-app.on('second-instance', () => showMain());
+app.on('second-instance', (_e, argv) => { if (singleInstance.wantsWindow(argv)) showMain(); });
 app.whenReady().then(() => {
   // Run from source, the Dock shows Electron's atom; a packaged build already has our icon.
   if (process.platform === 'darwin' && !app.isPackaged) app.dock?.setIcon(asset('icon.png'));
