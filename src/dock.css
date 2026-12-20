@@ -54,6 +54,58 @@ body[data-mode="icon"] #icon .blink { animation: blink 1.2s ease-in-out infinite
 @keyframes blink { 50% { opacity: 0.1; } }
 @media (prefers-reduced-motion: reduce) { body[data-mode="icon"] #icon .blink { animation: none; } }
 
+/* Island: on a Mac with a camera notch the window grows out of the notch (main.js, islandInfo).
+   The panel is the black shape; its size animates between the collapsed and open sizes main.js sends. */
+#bar { display: none; }
+body[data-layout="island"] #panel {
+  position: absolute; top: 0; left: 50%; margin: 0;
+  width: var(--cw); height: var(--top); max-height: none; overflow: hidden;
+  background: #000; border: 0; border-radius: 0 0 10px 10px; box-shadow: none;
+  transform: translateX(-50%); opacity: 1;
+  transition: width 260ms var(--ease), height 260ms var(--ease), border-radius 260ms var(--ease), box-shadow 260ms var(--ease);
+}
+body[data-layout="island"][data-mode="open"] #panel {
+  width: var(--ow); height: var(--oh); border-radius: 0 0 22px 22px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+body[data-layout="island"][data-mode="hidden"] #panel { opacity: 0; transition: none; }
+/* Inverted corners where the shape meets the top of the screen, like the notch's own. They move with its width. */
+body[data-layout="island"] { --ear: 10px; --w: var(--cw); }
+body[data-layout="island"][data-mode="open"] { --w: var(--ow); }
+body[data-layout="island"]::before, body[data-layout="island"]::after {
+  content: ''; position: fixed; top: 0; width: var(--ear); height: var(--ear); z-index: 1;
+  transition: left 260ms var(--ease), opacity 120ms;
+}
+body[data-layout="island"]::before {
+  left: calc(50% - var(--w) / 2 - var(--ear));
+  background: radial-gradient(circle at 0 100%, transparent calc(var(--ear) - 0.5px), #000 var(--ear));
+}
+body[data-layout="island"]::after {
+  left: calc(50% + var(--w) / 2);
+  background: radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), #000 var(--ear));
+}
+body[data-layout="island"][data-mode="hidden"]::before, body[data-layout="island"][data-mode="hidden"]::after { opacity: 0; transition: none; }
+body[data-layout="island"] #bar {
+  display: flex; align-items: center; justify-content: space-between; flex: none;
+  height: var(--top); padding: 0 18px; white-space: nowrap;
+}
+#bar img { width: 16px; height: 16px; opacity: 0.85; }
+#bar-count { display: flex; align-items: center; gap: 6px; font: 12px var(--mono); color: var(--text-2); }
+#bar-count.need { color: var(--need); }
+#bar-count .blink { width: 7px; height: 7px; border-radius: 50%; background: var(--need); animation: blink 1.2s ease-in-out infinite; }
+/* The list keeps its open width while the shape grows, so nothing reflows during the animation. */
+body[data-layout="island"] #head, body[data-layout="island"] #tree {
+  width: var(--ow); align-self: center; flex: none; opacity: 0; transition: opacity 120ms var(--ease);
+}
+body[data-layout="island"] #tree { flex: 1 1 auto; min-height: 0; padding: 4px 8px 10px; }
+body[data-layout="island"] header { padding: 4px 20px 8px; }
+body[data-layout="island"][data-mode="open"] #head,
+body[data-layout="island"][data-mode="open"] #tree { opacity: 1; transition-delay: 90ms; }
+@media (prefers-reduced-motion: reduce) {
+  body[data-layout="island"] #panel, body[data-layout="island"] #head, body[data-layout="island"] #tree,
+  body[data-layout="island"]::before, body[data-layout="island"]::after { transition: none; }
+  #bar-count .blink { animation: none; }
+}
+
 header {
   cursor: pointer;
   display: flex; align-items: baseline; gap: 8px;
@@ -80,6 +132,8 @@ header .counts .need { color: var(--need); font-family: inherit; }
 .dot.needs { background: var(--need); }
 .sub .dot { width: 6px; height: 6px; }
 
+/* Where a session runs when it has no terminal here: Background, Cloud, Other computer (remote.js). */
+.place { flex: none; font-size: 10px; line-height: 14px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--muted); }
 .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .model { margin-left: auto; flex: none; font-size: 11px; color: var(--muted); }
 .model + .ctx { margin-left: 8px; }

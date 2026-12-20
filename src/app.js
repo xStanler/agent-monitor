@@ -71,7 +71,7 @@ function sessionNode(s) {
     <div class="node s${isSel ? ' sel' : ''}" data-sid="${esc(s.id)}" title="Right-click to open its terminal">
       <span class="dot ${dotClass(st.kind)}"></span>
       <div class="n-body">
-        <div class="n-line"><span class="n-name">${esc(s.name)}</span><span class="n-model">${esc(model(s.model) || (s.name !== s.agent.name ? s.agent.name : ''))}</span></div>
+        <div class="n-line"><span class="n-name">${esc(s.name)}</span>${s.place ? `<span class="place">${esc(s.place)}</span>` : ''}<span class="n-model">${esc(model(s.model) || (s.name !== s.agent.name ? s.agent.name : ''))}</span></div>
         <div class="n-state"><span class="lbl${s.needsYou ? ' needs' : ''}">${esc(st.label)}</span>${st.detail ? ' · ' + esc(st.detail) : st.kind === 'running' && s.since ? ' for ' + ago(s.since) : ''}</div>
         ${ctx ? `<div class="n-ctx"><div class="bar ${lvl}"><i data-w="${ctx.pct}"></i></div><span class="num ${lvl}">${ctx.pct}%</span></div>` : ''}
       </div>
@@ -212,7 +212,7 @@ function nowBlock(d) {
     : (st.kind === 'idle' ? 'Waiting for your next prompt' : '');
   const form = window.Answer.html(s, state, { alwaysReply: true });
   const approve = form ? `<div class="now-form">${form}</div>`
-    : (needs ? `<div class="approve"><button class="btn" data-terminal="${esc(s.id)}" type="button">Open terminal</button></div>` : '');
+    : (needs ? `<div class="approve"><button class="btn" data-terminal="${esc(s.id)}" type="button">${s.url ? 'Open in the browser' : 'Open terminal'}</button></div>` : '');
   return `<section class="now">
     <div class="now-label${needs ? ' needs' : ''}"><span class="dot ${dotClass(st.kind)}"></span>${esc(st.label)}${st.from ? ' · ' + esc(st.from) : ''}</div>
     ${what ? `<div class="now-what">${what}</div>` : ''}
@@ -227,17 +227,19 @@ function detailHtml(d) {
   const title = d.kind === 'subagent' ? `${a?.type || 'Subagent'}${a?.description ? ' · ' + a.description : ''}` : s?.name || 'Agent';
   const dot = d.kind === 'subagent' ? (a?.running ? 'working' : 'done') : dotClass(s?.state.kind);
   const meta = [
-    s && (d.model ? esc(model(d.model)) : esc(s.agent.name)),
+    s && (d.model || s.model ? esc(model(d.model || s.model)) : esc(s.agent.name)),
+    s?.place ? esc(s.place) : '',
     d.kind === 'subagent' ? `in ${esc(s?.name || '')}` : (s?.cwd ? `<span title="${esc(s.cwd)}">${esc(shortPath(s.cwd))}</span>` : ''),
     a?.background ? 'background' : '',
     a?.rounds > 1 ? `round ${a.rounds}` : '',
   ].filter(Boolean).map((x) => `<span>${x}</span>`).join('');
   const actions = d.kind === 'session'
-    ? `<div class="d-actions"><button class="btn" data-terminal="${esc(d.sessionId)}" type="button">Open terminal</button></div>`
+    ? `<div class="d-actions"><button class="btn" data-terminal="${esc(d.sessionId)}" type="button">${s?.url ? 'Open in the browser' : 'Open terminal'}</button></div>`
     : '';
   const head = `<header class="d-head"><div class="d-title"><h1><span class="dot ${dot}"></span><span class="t">${esc(title)}</span></h1>
       <div class="d-meta">${meta}</div></div>${actions}</header>
     ${nowBlock(d)}`;
+  if (!d.context && s?.remote) return [head, `<p class="lim-note">This session runs ${s.kind === 'cloud' ? 'in the cloud' : 'on another computer'}. Its title, state and model come from claude.ai. Open it in the browser to see what it is doing or to answer it.</p>`];
   if (!d.context) return [head, s.connected ? activityHtml(d)
     : `<p class="lim-note">Agent Monitor can see that ${esc(s.agent.name)} is running, but not what it is doing. If it can be connected, it is listed in Settings under Other agents.</p>`];
   const lvl = ctxLevel(d.context.pct);
@@ -378,6 +380,7 @@ function fillSettings(s) {
   if (!s) return;
   window.Accent.apply(s.accent);
   fillAccent(s.accent);
+  $('island-row').hidden = !s.hasNotch;
   for (const el of form.elements) {
     if (!el.name || !(el.name in s) || el === document.activeElement) continue;
     if (el.type === 'checkbox') el.checked = !!s[el.name];

@@ -13,6 +13,10 @@ const claudeHooks = require('./hooks-install');
 const agentHooks = require('./agent-connect').create();
 const { createStatus } = require('./agent-status');
 const { startForegroundWatch } = require('./foreground');
+const { watchRemote, withoutLocal, openTarget } = require('./remote');
+const island = require('./island');
+const { startPosix } = require('./platform/terminals');
+const mac = process.platform === 'darwin' ? require('./platform/mac') : null;
 const APP_DIR = path.join(__dirname, '..');
 const { sendInput } = require('./send-input');
 const { History } = require('./history');
@@ -32,6 +36,8 @@ const DEFAULTS = {
   sliver: true,            // small icon with a blinking dot while hidden and an agent needs you
   contextLimit: 200000,
   dockWidth: 300,
+  remoteSessions: true,    // background sessions, and cloud / Remote Control ones from claude.ai
+  island: true,            // macOS with a camera notch: the floating window grows out of the notch
   // Ctrl+Alt is AltGr: avoid letters it types somewhere common (A is ą on a Polish keyboard).
   shortcut: 'Control+Alt+D',      // floating window
   mainShortcut: 'Control+Alt+M',  // main window
@@ -95,7 +101,8 @@ function createDockWindow() {
     frame: false, transparent: true, resizable: false, movable: false,
     skipTaskbar: true, alwaysOnTop: true, focusable: false, show: false,
     hasShadow: false, backgroundColor: '#00000000',
-    ...(process.platform === 'darwin' ? { type: 'panel' } : {}),   // macOS shows only panels over another app's fullscreen space
+    // macOS shows only panels over another app's fullscreen space. Larger than screen: allowed over the menu bar and notch.
+    ...(process.platform === 'darwin' ? { type: 'panel', enableLargerThanScreen: true } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
   dockWin.setAlwaysOnTop(true, 'screen-saver');
@@ -105,6 +112,7 @@ function createDockWindow() {
   dockWin.loadFile(path.join(__dirname, 'dock.html'));
   dockWin.webContents.on('did-finish-load', () => {
     if (lastState) dockWin.webContents.send('state', lastState);
+    dockWin.webContents.send('dock:island', islandInfo());
     dockWin.webContents.send('dock:mode', dockMode);
   });
 }
@@ -124,14 +132,64 @@ let lastFocusMode = false;
 
 function dockDisplay() { return screen.getPrimaryDisplay(); }
 
+// ---------- island: on a Mac with a camera notch the floating window grows out of the notch ----------
+// Collapsed it is a black shape as tall as the notch, with the app mark and the count beside it while agents run.
+// Hovering it (or the shortcut) opens it downwards into the list. It stays over fullscreen apps, so no peeking there.
+let notch = null;            // { top, x, width } of the main screen, from platform/mac.js
+const isIsland = () => !!notch && settings.island !== false;
+async function refreshNotch() {
+  if (!mac) return;
+  const n = await mac.notch();
+  if (JSON.stringify(n) === JSON.stringify(notch)) return;
+  notch = n;
+  relayoutDock();
+  // Settings shows the island option only on a screen with a notch.
+  for (const w of [mainWin, dockWin]) if (w && !w.isDestroyed()) w.webContents.send('settings', sharedSettings());
+}
+function islandRects() {
+  return island.islandRects({ display: dockDisplay().bounds, notch, sessions: lastState?.sessions.length || 0,
+    dockWidth: settings.dockWidth, contentH: dockContentH, maxH: MAX_DOCK_H });
+}
+function islandInfo() {
+  if (!isIsland()) return null;
+  const r = islandRects();
+  return { top: notch.top, cw: r.collapsed.width, ow: r.open.width, oh: r.open.height };
+}
+// Size and place the window for the current mode; the island's shape is drawn by dock.css from islandInfo.
+let appliedBounds = '', appliedIsland = '';
+function layoutDock() {
+  if (!dockWin || dockMode === 'hidden' || dockMode === 'none') return;
+  const info = JSON.stringify(islandInfo());
+  if (info !== appliedIsland) { appliedIsland = info; dockWin.webContents.send('dock:island', islandInfo()); }
+  const b = dockBounds(), k = JSON.stringify(b);
+  if (k !== appliedBounds) { appliedBounds = k; dockWin.setBounds(b); }
+}
+// The layout changed underneath (notch, settings): pick the mode again on the next tick.
+function relayoutDock() {
+  if (!dockWin) return;
+  if (dockMode !== 'hidden') { dockMode = 'none'; appliedBounds = ''; }
+  layoutDock();
+  dockTick();
+}
+
 function dockBounds(mode = dockMode) {
+  if (isIsland()) {
+    // Always the open size, with room for the shadow: the shape grows inside it, and stays clear of the rounded
+    // corners macOS gives every window, so its top edge meets the top of the screen. Click-through while collapsed.
+    // Sides: room for the inverted corners (dock.css, --ear) beyond the window's own rounded corners.
+    const r = islandRects(), side = 32;
+    return { x: r.open.x - side, y: r.open.y, width: r.open.width + side * 2, height: r.open.height + PAD };
+  }
   const d = dockDisplay();
   const focus = mode !== 'shown';
   const area = focus ? d.bounds : d.workArea;
   const w = settings.dockWidth + PAD * 2;
   const h = Math.min(dockContentH, MAX_DOCK_H, area.height - 24);
   const x = area.x + area.width - w + (focus ? PAD - 2 : 0);
-  const y = area.y + 12;
+  // Over a fullscreen app macOS keeps windows below the camera notch strip, so start below it ourselves:
+  // the hover zones in dockTick are computed from these bounds and must match where the window really is.
+  // The main screen's notch, not the front window's screen: this window is always on the main screen.
+  const y = area.y + (focus && notch ? notch.top : 0) + 12;
   return { x: Math.round(x), y: Math.round(y), width: w, height: Math.round(h) };
 }
 
@@ -160,8 +218,8 @@ function setDockMode(mode) {
     hideTimer = setTimeout(() => { if (dockMode === 'hidden') dockWin.hide(); }, prev === 'peek' ? 180 : 0);
     return;
   }
-  dockWin.setIgnoreMouseEvents(mode === 'icon');
-  dockWin.setBounds(dockBounds(mode));
+  dockWin.setIgnoreMouseEvents(mode === 'icon' || mode === 'island');
+  layoutDock();
   if (!dockWin.isVisible()) dockWin.showInactive();
   dockWin.setAlwaysOnTop(true, 'screen-saver');
 }
@@ -174,6 +232,7 @@ function dockTick() {
   if (!dockWin) return;
   if (typing) return;      // stay put while an answer is being written
   if (!settings.dockEnabled) { setDockMode('hidden'); return; }
+  if (isIsland()) { islandTick(); return; }
   const focus = computeFocusMode();
   lastFocusMode = focus;
   if (!focus) {
@@ -216,11 +275,33 @@ function dockTick() {
   setDockMode(hiddenMode());
 }
 
+function islandTick() {
+  const now = Date.now(), c = screen.getCursorScreenPoint(), r = islandRects();
+  const near = (b, m) => c.x >= b.x - m && c.x <= b.x + b.width + m && c.y >= b.y - m && c.y <= b.y + b.height + m;
+  if (dockMode === 'open') {
+    if (near(r.open, 8)) { leaveSince = 0; forcedPeek = false; }
+    else if (!forcedPeek) {
+      if (!leaveSince) leaveSince = now;
+      else if (now - leaveSince > 300) { leaveSince = 0; setDockMode('island'); return; }
+    }
+    layoutDock();   // the list grew or shrank
+    return;
+  }
+  const over = near(r.hot, 0);   // the notch only: the wings sit over menu bar items
+  if (!over) suppressPeek = false;
+  if (over && !suppressPeek && !(fg && fg.lbtn)) {
+    if (!hotSince) hotSince = now;
+    if (now - hotSince >= Math.min(settings.dwellMs, 400)) { hotSince = 0; peek(false); return; }
+  } else hotSince = 0;
+  setDockMode('island');
+  layoutDock();   // agents came or went: the sides appear or go
+}
+
 function peek(forced) {
   peekHwnd = fg ? fg.hwnd : 0;
   forcedPeek = forced;
   leaveSince = 0;
-  setDockMode('peek');
+  setDockMode(isIsland() ? 'open' : 'peek');
 }
 
 // ---------- foreground window watcher ----------
@@ -257,7 +338,7 @@ async function collectTick() {
   if (collecting) return;
   collecting = true;
   try {
-    baseState = await collector.tick(settings);
+    baseState = await collector.tick(settings, remote ? remote.background() : []);
     publishState();
   } catch (e) {
     console.error('collector error', e);
@@ -267,6 +348,7 @@ async function collectTick() {
 // Adds what other sources know to the collector snapshot: plan limits, exact context window
 // sizes from the statusline, and permission prompts waiting in the approval server.
 let baseState = null;
+let remote = null;   // remote.js: background, cloud and Remote Control sessions
 let others = null;   // agents other than Claude Code, see agents.js
 const status = createStatus({ owner: (pid) => (others ? others.owner(pid) : 0), refresh: () => (others ? others.refresh() : Promise.resolve()), onChange: () => publishState() });
 const CLAUDE = { id: 'claude', name: 'Claude Code' };
@@ -274,7 +356,9 @@ const NEEDS_KINDS = ['question', 'permission', 'input', 'asked'];
 const ASK_FRESH_MS = 30 * 60 * 1000;   // an unanswered closing question stops asking for attention after this
 const dismissedAsks = new Map();       // sessionId -> `since` of the turn that was answered or set aside
 function enrich(base) {
-  const state = { ...base, sessions: [...base.sessions.map((s) => ({ ...s, agent: CLAUDE })), ...(others ? others.sessions().map((s) => ({ ...status.merge(s) })) : [])] };
+  // Cloud and Remote Control sessions, minus the ones running here (shown from their session files).
+  const cloud = remote ? withoutLocal(remote.cloud(), base.sessions).map((s) => ({ ...s, agent: CLAUDE })) : [];
+  const state = { ...base, sessions: [...base.sessions.map((s) => ({ ...s, agent: CLAUDE })), ...(others ? others.sessions().map((s) => ({ ...status.merge(s) })) : []), ...cloud] };
   state.limits = readLimits();
   state.burn = burn.snapshot(Date.now(), state.limits);
   const pending = approvals ? approvals.list().map(({ input, ...rest }) => rest) : [];
@@ -293,12 +377,12 @@ function enrich(base) {
     } else if (s.ask && Date.now() - s.since < ASK_FRESH_MS && dismissedAsks.get(s.id) !== s.since) {
       s.state = { kind: 'asked', label: 'Asked you something', detail: s.ask, from: null };
     }
-    s.canReply = s.agent.id === CLAUDE.id && s.status === 'idle' && !req;
+    s.canReply = s.agent.id === CLAUDE.id && !!s.pid && s.status === 'idle' && !req;
     s.needsYou = NEEDS_KINDS.includes(s.state.kind);
   }
   const rank = { question: 0, permission: 0, input: 1, asked: 1, working: 2, running: 3, idle: 4 };
   state.sessions.sort((a, b) => (rank[a.state.kind] - rank[b.state.kind]) || (b.lastTs - a.lastTs));
-  const more = state.sessions.filter((s) => s.agent.id !== CLAUDE.id);
+  const more = state.sessions.filter((s) => s.agent.id !== CLAUDE.id || s.remote);
   state.counts = { ...state.counts, working: state.counts.working + more.filter((s) => s.state.kind === 'working').length,
     subagents: state.counts.subagents + more.reduce((n, s) => n + s.subagents.length, 0), sessions: state.sessions.length, needsYou: state.sessions.filter((s) => s.needsYou).length };
   return state;
@@ -332,6 +416,17 @@ async function startApprovals() {
 async function openTerminalFor(sessionId) {
   const s = lastState?.sessions.find((x) => x.id === sessionId);
   if (!s) return { ok: false, message: 'Agent not found' };
+  const t = openTarget(s);
+  if (t.url) {
+    try { await shell.openExternal(t.url); return { ok: true, message: '' }; }
+    catch (e) { return { ok: false, message: `Couldn't open the browser: ${e.message}` }; }
+  }
+  if (t.attach) {   // a background session: open it in a new terminal
+    const cmd = `claude attach ${t.attach}`;   // openTarget allows only a letter or digit first, then [A-Za-z0-9_-]
+    if (process.platform === 'win32') return { ok: false, message: `Run "${cmd}" in a terminal` };
+    return startPosix({ cwd: s.cwd || require('os').homedir(), prompt: '', terminal: settings.terminal || undefined, start: { bare: cmd, cmd } });
+  }
+  if (s.remote || s.jobId) return { ok: false, message: 'This session has no terminal here' };
   return focusTerminal({ pid: s.pid, name: s.name, cwd: s.cwd });
 }
 
@@ -435,6 +530,11 @@ const startedAtLogin = () => process.argv.includes('--startup') || (process.plat
 
 // ---------- settings application ----------
 function toggleDock() {
+  if (isIsland() && settings.dockEnabled) {
+    if (dockMode === 'open') { forcedPeek = false; suppressPeek = true; setDockMode('island'); }
+    else peek(true);
+    return;
+  }
   if (dockMode === 'peek') { forcedPeek = false; suppressPeek = true; setDockMode(hiddenMode()); }
   else if (lastFocusMode) peek(true);
   else applySettings({ dockEnabled: !settings.dockEnabled });
@@ -463,19 +563,21 @@ function applySettings(patch) {
   if (approvals && !settings.approvalsEnabled) { approvals.stop(); approvals = null; }
   else if (!approvals) startApprovals();
   else if ('approvalWaitSeconds' in patch) approvals.setWaitSeconds(settings.approvalWaitSeconds);
-  if (dockWin && dockMode !== 'hidden') dockWin.setBounds(dockBounds());
+  if ('island' in patch) relayoutDock(); else layoutDock();
   if (tray) buildTrayMenu();
-  for (const w of [mainWin, dockWin]) if (w && !w.isDestroyed()) w.webContents.send('settings', settings);
+  for (const w of [mainWin, dockWin]) if (w && !w.isDestroyed()) w.webContents.send('settings', sharedSettings());
   collectTick();
 }
 
 // ---------- IPC ----------
-ipcMain.handle('settings:get', () => settings);
-ipcMain.handle('settings:set', (_e, patch) => { applySettings(patch || {}); return settings; });
+// hasNotch is not a setting: it tells Settings whether to offer the island.
+const sharedSettings = () => ({ ...settings, hasNotch: !!notch });
+ipcMain.handle('settings:get', () => sharedSettings());
+ipcMain.handle('settings:set', (_e, patch) => { delete patch?.hasNotch; applySettings(patch || {}); return sharedSettings(); });
 ipcMain.handle('state:get', () => lastState);
 ipcMain.handle('detail:get', (_e, sessionId, agentId) => {
   const s = lastState?.sessions.find((x) => x.id === sessionId);
-  if (s && s.agent.id !== CLAUDE.id) return { sessionId, agentId: null, kind: 'session', session: s, subagent: null, model: null, context: null, tokens: null, events: status.events(s.pid), now: Date.now() };
+  if (s && (s.agent.id !== CLAUDE.id || s.remote)) return { sessionId, agentId: null, kind: 'session', session: s, subagent: null, model: null, context: null, tokens: null, events: s.remote ? [] : status.events(s.pid), now: Date.now() };
   const d = collector.detail(sessionId, agentId || null, settings);
   if (d && s) {
     d.session = s;   // enriched: approvals, exact context size
@@ -487,7 +589,7 @@ ipcMain.on('dock:height', (_e, h) => {
   const nh = Math.max(60, Math.ceil(Number(h) || 0));
   if (nh === dockContentH) return;
   dockContentH = nh;
-  if (dockWin && dockMode !== 'hidden') dockWin.setBounds(dockBounds());
+  layoutDock();
 });
 ipcMain.on('open-dashboard', (_e, sessionId) => showMain(sessionId));
 ipcMain.handle('history:get', () => history.get());
@@ -527,6 +629,8 @@ ipcMain.handle('approval:decide', (_e, id, decision, message) => (approvals ? ap
 // ---------- lifecycle ----------
 app.on('second-instance', () => showMain());
 app.whenReady().then(() => {
+  // Run from source, the Dock shows Electron's atom; a packaged build already has our icon.
+  if (process.platform === 'darwin' && !app.isPackaged) app.dock?.setIcon(asset('icon.png'));
   loadSettings();
   icons.normal = makeIcon(false);
   icons.alert = tinted(makeIcon(true));
@@ -542,18 +646,22 @@ app.whenReady().then(() => {
   startWatcher();
   others = watchAgents({ agents: () => allAgents(settings.otherAgents), onChange: publishState });
   startApprovals();
+  remote = watchRemote({ enabled: () => settings.remoteSessions !== false, onChange: publishState });
   collectTick();
   setInterval(collectTick, 1000);
   refreshHistory();
   setInterval(refreshHistory, 30000);
   setInterval(dockTick, 80);
-  screen.on('display-metrics-changed', () => { if (dockWin && dockMode !== 'hidden') dockWin.setBounds(dockBounds()); });
+  refreshNotch();
+  const displaysChanged = () => { refreshNotch(); layoutDock(); };
+  for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, displaysChanged);
 });
 app.on('activate', () => showMain());   // macOS: click on the Dock icon
 app.on('before-quit', () => { quitting = true; });
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   if (watcher) watcher.kill();
+  if (remote) remote.stop();
   if (others) others.stop();
   if (approvals) approvals.stop();   // pending prompts go back to the terminal
 });
