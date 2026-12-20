@@ -68,6 +68,22 @@ body[data-layout="island"][data-mode="open"] #panel {
   width: var(--ow); height: var(--oh); border-radius: 0 0 22px 22px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 body[data-layout="island"][data-mode="hidden"] #panel { opacity: 0; transition: none; }
+/* Inverted corners where the shape meets the top of the screen, like the notch's own. They move with its width. */
+body[data-layout="island"] { --ear: 10px; --w: var(--cw); }
+body[data-layout="island"][data-mode="open"] { --w: var(--ow); }
+body[data-layout="island"]::before, body[data-layout="island"]::after {
+  content: ''; position: fixed; top: 0; width: var(--ear); height: var(--ear); z-index: 1;
+  transition: left 260ms var(--ease), opacity 120ms;
+}
+body[data-layout="island"]::before {
+  left: calc(50% - var(--w) / 2 - var(--ear));
+  background: radial-gradient(circle at 0 100%, transparent calc(var(--ear) - 0.5px), #000 var(--ear));
+}
+body[data-layout="island"]::after {
+  left: calc(50% + var(--w) / 2);
+  background: radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), #000 var(--ear));
+}
+body[data-layout="island"][data-mode="hidden"]::before, body[data-layout="island"][data-mode="hidden"]::after { opacity: 0; transition: none; }
 body[data-layout="island"] #bar {
   display: flex; align-items: center; justify-content: space-between; flex: none;
   height: var(--top); padding: 0 18px; white-space: nowrap;
@@ -85,7 +101,8 @@ body[data-layout="island"] header { padding: 4px 20px 8px; }
 body[data-layout="island"][data-mode="open"] #head,
 body[data-layout="island"][data-mode="open"] #tree { opacity: 1; transition-delay: 90ms; }
 @media (prefers-reduced-motion: reduce) {
-  body[data-layout="island"] #panel, body[data-layout="island"] #head, body[data-layout="island"] #tree { transition: none; }
+  body[data-layout="island"] #panel, body[data-layout="island"] #head, body[data-layout="island"] #tree,
+  body[data-layout="island"]::before, body[data-layout="island"]::after { transition: none; }
   #bar-count .blink { animation: none; }
 }
 

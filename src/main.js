@@ -176,8 +176,9 @@ function dockBounds(mode = dockMode) {
   if (isIsland()) {
     // Always the open size, with room for the shadow: the shape grows inside it, and stays clear of the rounded
     // corners macOS gives every window, so its top edge meets the top of the screen. Click-through while collapsed.
-    const r = islandRects();
-    return { x: r.open.x - PAD, y: r.open.y, width: r.open.width + PAD * 2, height: r.open.height + PAD };
+    // Sides: room for the inverted corners (dock.css, --ear) beyond the window's own rounded corners.
+    const r = islandRects(), side = 32;
+    return { x: r.open.x - side, y: r.open.y, width: r.open.width + side * 2, height: r.open.height + PAD };
   }
   const d = dockDisplay();
   const focus = mode !== 'shown';
