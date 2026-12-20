@@ -5,7 +5,7 @@
     orange: { name: 'Orange', hex: '#ff7a1a' },
     blue: { name: 'Blue', hex: '#8fb4ff' },          // the app's first color
     pastel: { name: 'Pastel blue', hex: '#a9ddf3' },
-    red: { name: 'Red', hex: '#ff5757' },
+    red: { name: 'Red', hex: '#ff8f8c' },
   };
   const CARD = [0x19, 0x19, 0x1b];                   // the surface it is read on
   const valid = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
