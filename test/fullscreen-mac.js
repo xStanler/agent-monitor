@@ -43,7 +43,11 @@ if (process.env.AM_OTHER_APP) {
       const typed = dock().isFocused();
       console.log('typing: has the keyboard', typed, 'field focused', await wc.executeJavaScript('document.hasFocus()'), 'on screen', onScreen().length);
       await wc.executeJavaScript("document.getElementById('probe').remove();window.dock.doneTyping()"); await wait(800);
-      const seen = onScreen(); ok = full && typed && seen.length > 0;
+      const seen = onScreen();
+      // With a camera notch macOS pushes the window below it; the app must place it there itself, or its hover zones miss.
+      const placed = !snap?.notch || seen.every(([, b]) => b.Y === snap.notch + 12);
+      console.log('notch', snap?.notch || 0, 'placed below it where the app expects:', placed);
+      ok = full && typed && seen.length > 0 && placed;
       console.log('after the shortcut: visible', dock().isVisible(), 'on screen', JSON.stringify(seen)); shot(process.env.SHOT || 'fullscreen');
       keys['Control+Alt+D'](); await wait(800); const gone = onScreen().length === 0; console.log('after the shortcut again, hidden:', gone); ok = ok && gone;
     } catch (e) { console.log('ERROR', e.message); }

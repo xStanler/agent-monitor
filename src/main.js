@@ -131,7 +131,10 @@ function dockBounds(mode = dockMode) {
   const w = settings.dockWidth + PAD * 2;
   const h = Math.min(dockContentH, MAX_DOCK_H, area.height - 24);
   const x = area.x + area.width - w + (focus ? PAD - 2 : 0);
-  const y = area.y + 12;
+  // Over a fullscreen app macOS keeps windows below the camera notch strip, so start below it ourselves:
+  // the hover zones in dockTick are computed from these bounds and must match where the window really is.
+  const notch = focus && fg && fg.notch > 0 ? fg.notch : 0;
+  const y = area.y + notch + 12;
   return { x: Math.round(x), y: Math.round(y), width: w, height: Math.round(h) };
 }
 

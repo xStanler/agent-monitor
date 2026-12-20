@@ -1,6 +1,7 @@
 'use strict';
 // Reports which window is in front, in the shape src/winwatch.ps1 prints on Windows:
 //   { hwnd, pid, cls, zoomed, r: [l,t,r,b], mon: [l,t,r,b], lbtn, tab, esc }
+// plus `notch` on macOS: the height of the camera notch strip at the top of that screen, or 0.
 // plus `units`: 'dip' (macOS: points, the same as Electron's DIP, no conversion needed) or 'px'
 // (X11: physical pixels, to convert with screen.screenToDipRect as on Windows). `cls` is the
 // bundle id on macOS and the WM_CLASS name on X11, or _NET_WM_WINDOW_TYPE_DESKTOP / _DOCK for
@@ -9,7 +10,7 @@
 const { spawn } = require('child_process');
 const { findBin, run } = require('./platform/common');
 
-const EMPTY = (units) => ({ hwnd: 0, pid: 0, cls: '', zoomed: false, r: [0, 0, 0, 0], mon: [0, 0, 0, 0], lbtn: false, tab: false, esc: false, units });
+const EMPTY = (units) => ({ hwnd: 0, pid: 0, cls: '', zoomed: false, r: [0, 0, 0, 0], mon: [0, 0, 0, 0], lbtn: false, tab: false, esc: false, notch: 0, units });
 
 // macOS: one long-lived JXA process. CGWindowListCopyWindowInfo gives bounds and owner pid
 // without window titles, so it needs no Accessibility or Screen Recording permission.
@@ -50,7 +51,7 @@ function snap() {
   }
   const mon = at.mon, vis = at.vis;
   const zoomed = !!w && near(r[0], vis[0]) && near(r[1], vis[1]) && near(r[2], vis[2]) && near(r[3], vis[3]);
-  return { hwnd: w ? w.kCGWindowNumber : 0, pid: pid, cls: bid, zoomed: zoomed, r: r, mon: mon, lbtn: ($.NSEvent.pressedMouseButtons & 1) !== 0, tab: false, esc: false, units: 'dip' };
+  return { hwnd: w ? w.kCGWindowNumber : 0, pid: pid, cls: bid, zoomed: zoomed, r: r, mon: mon, lbtn: ($.NSEvent.pressedMouseButtons & 1) !== 0, tab: false, esc: false, notch: at.notch, units: 'dip' };
 }
 let last = '';
 while ($.getppid() === parent) {

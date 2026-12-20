@@ -39,7 +39,9 @@ Not automated there: anything behind a permission dialog. Test with version 1.3.
 - [ ] Reply to Claude when it ends with a question. The text must arrive in the right terminal, with Polish letters, quotes and several lines intact.
 - [ ] New session opens in Ghostty with the first message. Also try Terminal and iTerm2 from Settings.
 - [ ] Control+Option+D and Control+Option+M with real keys, on the desktop and over a fullscreen app.
-- [ ] Fullscreen on a MacBook with a camera notch. The handling in `src/foreground.js` was written without one to try it on.
+- [x] Fullscreen on a MacBook with a camera notch (MacBook Air, macOS 26.7.3, notch 32 pt). Fullscreen is detected. macOS pushed the floating
+      window below the notch, out of line with the app's hover zones. Now `foreground.js` reports `notch` and `main.js` places the window
+      12 pt below it. `test/fullscreen-mac.js` checks this when there is a notch.
 - [ ] Fullscreen while an agent needs you: the small icon with the blinking dot appears at the top right, clear of the notch, and opens on hover.
 - [ ] The same with a second monitor, and with the Dock set to hide.
 - [ ] Settings > Accent color > Custom: the color picker opens in a sensible place, and both windows and the menu bar icon follow.
