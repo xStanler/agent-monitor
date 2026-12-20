@@ -629,6 +629,8 @@ ipcMain.handle('approval:decide', (_e, id, decision, message) => (approvals ? ap
 // ---------- lifecycle ----------
 app.on('second-instance', () => showMain());
 app.whenReady().then(() => {
+  // Run from source, the Dock shows Electron's atom; a packaged build already has our icon.
+  if (process.platform === 'darwin' && !app.isPackaged) app.dock?.setIcon(asset('icon.png'));
   loadSettings();
   icons.normal = makeIcon(false);
   icons.alert = tinted(makeIcon(true));
