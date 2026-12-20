@@ -15,6 +15,7 @@ const API = 'https://api.anthropic.com/v1/code/sessions?limit=60';
 const BACKGROUND_EVERY_MS = 4000;
 const CLOUD_EVERY_MS = 20000;
 const STALE_MS = 12 * 3600e3;   // waiting this long: still listed, but no longer counted as needing you
+const OLD_MS = 24 * 3600e3;     // nothing for this long: not running any more, so not listed
 const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const ZERO = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
 
@@ -35,13 +36,14 @@ function backgroundFromRows(rows, now = Date.now(), jobState = readJobState) {
     const state = String(x.state || x.status || '');
     const waiting = /block|wait|input|permission/i.test(state);
     const stale = waiting && now - since > STALE_MS;
+    if (now - since > OLD_MS) return null;
     return {
       sessionId: x.sessionId, jobId: x.id, cwd: x.cwd || '', name: x.name || '', kind: 'background',
       status: waiting && !stale ? 'waiting' : /work|run|busy/i.test(state) ? 'busy' : 'idle',
       stale, needs: waiting ? String(job.needs || '') : '',
       startedAt: x.startedAt || 0, updatedAt: since, statusUpdatedAt: since,
     };
-  });
+  }).filter(Boolean);
 }
 function readJobState(id) {
   const file = path.join(CLAUDE_DIR, 'jobs', id, 'state.json');
@@ -101,7 +103,8 @@ function cloudSession(r, now = Date.now()) {
 function cloudFromRows(rows, machineId, now = Date.now()) {
   if (!Array.isArray(rows)) return [];
   return rows.filter((r) => r && r.status === 'active' && SAFE_ID.test(String(r.id || ''))
-    && !(machineId && (r.tags || []).includes('machine-id:' + machineId))).map((r) => cloudSession(r, now));
+    && !(machineId && (r.tags || []).includes('machine-id:' + machineId))
+    && now - (Date.parse(r.last_event_at || r.updated_at) || 0) <= OLD_MS).map((r) => cloudSession(r, now));
 }
 async function listCloud() {
   const auth = await readSignIn();
