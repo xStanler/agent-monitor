@@ -1,6 +1,7 @@
 'use strict';
 // macOS only: `electron test/fullscreen-mac.js`. Puts another app in fullscreen, presses the floating window's
 // shortcut (its handler, no real key) and asks macOS whether that window is on the screen. Exit code 0 = it is.
+// On a Mac with a camera notch the floating window is the island over the notch; ISLAND=0 tests the corner window there.
 const { app, BrowserWindow, globalShortcut } = require('electron');
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
@@ -14,6 +15,8 @@ if (process.env.AM_OTHER_APP) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'am-full-'));
   process.env.CLAUDE_CONFIG_DIR = path.join(tmp, 'claude'); fs.mkdirSync(process.env.CLAUDE_CONFIG_DIR);
   app.setPath('userData', path.join(tmp, 'ud')); app.setLoginItemSettings = () => { };
+  if (process.env.ISLAND === '0') { fs.mkdirSync(path.join(tmp, 'ud')); fs.writeFileSync(path.join(tmp, 'ud', 'settings.json'), '{"island":false}'); }
+  const island = process.env.ISLAND !== '0';
   if (!process.argv.includes('--startup')) process.argv.push('--startup');
   const keys = {}; globalShortcut.register = (k, f) => { keys[k] = f; return true; };
   const fgm = require('../src/foreground'), start = fgm.startForegroundWatch; let snap = null;
@@ -43,13 +46,15 @@ if (process.env.AM_OTHER_APP) {
       const typed = dock().isFocused();
       console.log('typing: has the keyboard', typed, 'field focused', await wc.executeJavaScript('document.hasFocus()'), 'on screen', onScreen().length);
       await wc.executeJavaScript("document.getElementById('probe').remove();window.dock.doneTyping()"); await wait(800);
-      const seen = onScreen();
-      // With a camera notch macOS pushes the window below it; the app must place it there itself, or its hover zones miss.
-      const placed = !snap?.notch || seen.every(([, b]) => b.Y === snap.notch + 12);
-      console.log('notch', snap?.notch || 0, 'placed below it where the app expects:', placed);
+      const seen = onScreen(), notch = snap?.notch || 0;
+      // The island opens from the top edge, over the notch. The corner window: macOS would push it below the notch,
+      // so the app must place it there itself, or its hover zones miss.
+      const placed = !notch || seen.every(([, b]) => b.Y === (island ? 0 : notch + 12));
+      console.log('notch', notch, island && notch ? 'island open at the top:' : 'placed below it where the app expects:', placed);
       ok = full && typed && seen.length > 0 && placed;
       console.log('after the shortcut: visible', dock().isVisible(), 'on screen', JSON.stringify(seen)); shot(process.env.SHOT || 'fullscreen');
-      keys['Control+Alt+D'](); await wait(800); const gone = onScreen().length === 0; console.log('after the shortcut again, hidden:', gone); ok = ok && gone;
+      keys['Control+Alt+D'](); await wait(800); const gone = island && snap?.notch   // the island's window stays; its shape shrinks back into the notch
+        ? await dock().webContents.executeJavaScript('document.body.dataset.mode') === 'island' : onScreen().length === 0; console.log('after the shortcut again, hidden:', gone); ok = ok && gone;
     } catch (e) { console.log('ERROR', e.message); }
     console.log(ok ? 'OK' : 'FAILED'); if (other) other.kill();
     app.once('will-quit', () => setImmediate(() => app.exit(ok ? 0 : 1))); setTimeout(() => app.exit(ok ? 0 : 1), 4000); app.quit();

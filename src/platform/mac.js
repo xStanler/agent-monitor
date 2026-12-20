@@ -105,5 +105,20 @@ async function send({ app, tty, cwd, text }) {
   return null;
 }
 
-module.exports = { appOf, focus, send, looksLikeClaude, norm, APPS,
+// The camera notch of the main screen (the one with the menu bar), in points from its top left corner.
+const NOTCH = `ObjC.import('Cocoa'); const s = $.NSScreen.screens.objectAtIndex(0); let top = 0, l = 0, r = 0;
+try { top = s.safeAreaInsets.top; l = s.auxiliaryTopLeftArea.size.width; r = s.auxiliaryTopRightArea.size.width; } catch (e) { }
+JSON.stringify({ top: top, width: s.frame.size.width, l: l, r: r });`;
+
+/** @returns {Promise<{ top: number, x: number, width: number } | null>} null without a notch */
+async function notch() {
+  const r = await run('osascript', ['-l', 'JavaScript', '-e', NOTCH], { timeout: 5000 });
+  try {
+    const n = JSON.parse(r.stdout);
+    const width = n.width - n.l - n.r;
+    return n.top > 0 && n.l > 0 && n.r > 0 && width > 0 ? { top: n.top, x: n.l, width } : null;
+  } catch { return null; }
+}
+
+module.exports = { appOf, focus, send, notch, looksLikeClaude, norm, APPS,
   SCRIPTS: { terminal: [TERMINAL_FOCUS, TERMINAL_SEND], iterm2: [ITERM_FOCUS, ITERM_SEND], ghostty: [GHOSTTY_LIST, GHOSTTY_FOCUS, GHOSTTY_SEND] } };

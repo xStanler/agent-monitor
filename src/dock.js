@@ -3,6 +3,8 @@ const { esc, model, ctxLevel, ago, subTree, doing } = window.UI;
 const head = document.getElementById('head');
 const tree = document.getElementById('tree');
 const panel = document.getElementById('panel');
+const barCount = document.getElementById('bar-count');
+let island = null;   // { top, cw, ow, oh } on a Mac with a camera notch, else null
 
 const NEEDS = new Set(['permission', 'question', 'input', 'asked']);
 const dotClass = (kind) => (NEEDS.has(kind) ? 'needs' : kind === 'working' ? 'working' : 'idle');
@@ -51,6 +53,9 @@ function render(state) {
   const c = state.counts;
   head.innerHTML = `<span class="title">Agents</span>
     <span class="counts"><b>${c.working}</b> working${c.subagents ? ` · <b>${c.subagents}</b> sub` : ''}${c.needsYou ? ` · <b class="need">${c.needsYou} need you</b>` : ''}</span>`;
+  barCount.className = c.needsYou ? 'need' : '';
+  barCount.innerHTML = c.needsYou ? `<span class="blink"></span>${c.needsYou}` : state.sessions.length ? String(state.sessions.length) : '';
+  barCount.parentElement.title = c.needsYou ? `${c.needsYou} need you` : `${state.sessions.length} running`;
   window.Answer.draw(tree, state.sessions.length
     ? state.sessions.map((s) => sessionNode(s, state)).join('')
     : '<div class="empty">No agents running</div>');
@@ -75,6 +80,14 @@ head.addEventListener('click', () => window.dock.openDashboard());
 
 window.dock.onState(render);
 window.dock.onMode((m) => { document.body.dataset.mode = m; });
+window.dock.onIsland((info) => {
+  island = info;
+  if (info) {
+    document.body.dataset.layout = 'island';
+    for (const k of ['top', 'cw', 'ow', 'oh']) document.body.style.setProperty('--' + k, info[k] + 'px');
+  } else delete document.body.dataset.layout;
+  reportHeight();
+});
 window.dock.getState().then(render);
 const paint = (s) => window.Accent.apply(s?.accent);
 window.dock.onSettings(paint);
@@ -82,7 +95,8 @@ window.dock.getSettings().then(paint);
 
 // Report the natural content height (the panel itself is capped by the window height).
 function reportHeight() {
-  window.dock.reportHeight(head.offsetHeight + tree.scrollHeight + 2 /* borders */ + 20 /* margins */);
+  window.dock.reportHeight(island ? island.top + head.offsetHeight + tree.scrollHeight
+    : head.offsetHeight + tree.scrollHeight + 2 /* borders */ + 20 /* margins */);
 }
 new MutationObserver(reportHeight).observe(tree, { childList: true, subtree: true });
 window.addEventListener('resize', reportHeight);

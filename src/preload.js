@@ -6,6 +6,7 @@ const on = (channel) => (cb) => ipcRenderer.on(channel, (_e, v) => cb(v));
 contextBridge.exposeInMainWorld('dock', {
   onState: on('state'),
   onMode: on('dock:mode'),
+  onIsland: on('dock:island'),
   onSettings: on('settings'),
   onFocusSession: on('focus-session'),
   getState: () => ipcRenderer.invoke('state:get'),

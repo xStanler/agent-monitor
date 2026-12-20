@@ -13,6 +13,7 @@ const claudeHooks = require('./hooks-install');
 const agentHooks = require('./agent-connect').create();
 const { createStatus } = require('./agent-status');
 const { startForegroundWatch } = require('./foreground');
+const mac = process.platform === 'darwin' ? require('./platform/mac') : null;
 const APP_DIR = path.join(__dirname, '..');
 const { sendInput } = require('./send-input');
 const { History } = require('./history');
@@ -32,6 +33,7 @@ const DEFAULTS = {
   sliver: true,            // small icon with a blinking dot while hidden and an agent needs you
   contextLimit: 200000,
   dockWidth: 300,
+  island: true,            // macOS with a camera notch: the floating window grows out of the notch
   // Ctrl+Alt is AltGr: avoid letters it types somewhere common (A is ą on a Polish keyboard).
   shortcut: 'Control+Alt+D',      // floating window
   mainShortcut: 'Control+Alt+M',  // main window
@@ -95,7 +97,8 @@ function createDockWindow() {
     frame: false, transparent: true, resizable: false, movable: false,
     skipTaskbar: true, alwaysOnTop: true, focusable: false, show: false,
     hasShadow: false, backgroundColor: '#00000000',
-    ...(process.platform === 'darwin' ? { type: 'panel' } : {}),   // macOS shows only panels over another app's fullscreen space
+    // macOS shows only panels over another app's fullscreen space. Larger than screen: allowed over the menu bar and notch.
+    ...(process.platform === 'darwin' ? { type: 'panel', enableLargerThanScreen: true } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
   dockWin.setAlwaysOnTop(true, 'screen-saver');
@@ -105,6 +108,7 @@ function createDockWindow() {
   dockWin.loadFile(path.join(__dirname, 'dock.html'));
   dockWin.webContents.on('did-finish-load', () => {
     if (lastState) dockWin.webContents.send('state', lastState);
+    dockWin.webContents.send('dock:island', islandInfo());
     dockWin.webContents.send('dock:mode', dockMode);
   });
 }
@@ -124,7 +128,57 @@ let lastFocusMode = false;
 
 function dockDisplay() { return screen.getPrimaryDisplay(); }
 
+// ---------- island: on a Mac with a camera notch the floating window grows out of the notch ----------
+// Collapsed it is a black shape as tall as the notch, with the app mark and the count beside it while agents run.
+// Hovering it (or the shortcut) opens it downwards into the list. It stays over fullscreen apps, so no peeking there.
+let notch = null;            // { top, x, width } of the main screen, from platform/mac.js
+const WING = 56;             // room on each side of the notch
+const isIsland = () => !!notch && settings.island !== false;
+async function refreshNotch() {
+  if (!mac) return;
+  const n = await mac.notch();
+  if (JSON.stringify(n) === JSON.stringify(notch)) return;
+  notch = n;
+  relayoutDock();
+}
+function islandRects() {
+  const d = dockDisplay().bounds;
+  const cx = d.x + notch.x + notch.width / 2;
+  const cw = notch.width + (lastState?.sessions.length ? WING * 2 : 0);
+  const ow = Math.max(settings.dockWidth + 40, notch.width + WING * 2);
+  const oh = Math.round(Math.min(dockContentH, MAX_DOCK_H, d.height - 40));
+  return { collapsed: { x: Math.round(cx - cw / 2), y: d.y, width: cw, height: notch.top },
+    open: { x: Math.round(cx - ow / 2), y: d.y, width: ow, height: oh } };
+}
+function islandInfo() {
+  if (!isIsland()) return null;
+  const r = islandRects();
+  return { top: notch.top, cw: r.collapsed.width, ow: r.open.width, oh: r.open.height };
+}
+// Size and place the window for the current mode; the island's shape is drawn by dock.css from islandInfo.
+let appliedBounds = '', appliedIsland = '';
+function layoutDock() {
+  if (!dockWin || dockMode === 'hidden' || dockMode === 'none') return;
+  const info = JSON.stringify(islandInfo());
+  if (info !== appliedIsland) { appliedIsland = info; dockWin.webContents.send('dock:island', islandInfo()); }
+  const b = dockBounds(), k = JSON.stringify(b);
+  if (k !== appliedBounds) { appliedBounds = k; dockWin.setBounds(b); }
+}
+// The layout changed underneath (notch, settings): pick the mode again on the next tick.
+function relayoutDock() {
+  if (!dockWin) return;
+  if (dockMode !== 'hidden') { dockMode = 'none'; appliedBounds = ''; }
+  layoutDock();
+  dockTick();
+}
+
 function dockBounds(mode = dockMode) {
+  if (isIsland()) {
+    // Always the open size, with room for the shadow: the shape grows inside it, and stays clear of the rounded
+    // corners macOS gives every window, so its top edge meets the top of the screen. Click-through while collapsed.
+    const r = islandRects();
+    return { x: r.open.x - PAD, y: r.open.y, width: r.open.width + PAD * 2, height: r.open.height + PAD };
+  }
   const d = dockDisplay();
   const focus = mode !== 'shown';
   const area = focus ? d.bounds : d.workArea;
@@ -163,8 +217,8 @@ function setDockMode(mode) {
     hideTimer = setTimeout(() => { if (dockMode === 'hidden') dockWin.hide(); }, prev === 'peek' ? 180 : 0);
     return;
   }
-  dockWin.setIgnoreMouseEvents(mode === 'icon');
-  dockWin.setBounds(dockBounds(mode));
+  dockWin.setIgnoreMouseEvents(mode === 'icon' || mode === 'island');
+  layoutDock();
   if (!dockWin.isVisible()) dockWin.showInactive();
   dockWin.setAlwaysOnTop(true, 'screen-saver');
 }
@@ -177,6 +231,7 @@ function dockTick() {
   if (!dockWin) return;
   if (typing) return;      // stay put while an answer is being written
   if (!settings.dockEnabled) { setDockMode('hidden'); return; }
+  if (isIsland()) { islandTick(); return; }
   const focus = computeFocusMode();
   lastFocusMode = focus;
   if (!focus) {
@@ -219,11 +274,33 @@ function dockTick() {
   setDockMode(hiddenMode());
 }
 
+function islandTick() {
+  const now = Date.now(), c = screen.getCursorScreenPoint(), r = islandRects();
+  const near = (b, m) => c.x >= b.x - m && c.x <= b.x + b.width + m && c.y >= b.y - m && c.y <= b.y + b.height + m;
+  if (dockMode === 'open') {
+    if (near(r.open, 8)) { leaveSince = 0; forcedPeek = false; }
+    else if (!forcedPeek) {
+      if (!leaveSince) leaveSince = now;
+      else if (now - leaveSince > 300) { leaveSince = 0; setDockMode('island'); return; }
+    }
+    layoutDock();   // the list grew or shrank
+    return;
+  }
+  const over = near(r.collapsed, 0);
+  if (!over) suppressPeek = false;
+  if (over && !suppressPeek && !(fg && fg.lbtn)) {
+    if (!hotSince) hotSince = now;
+    if (now - hotSince >= Math.min(settings.dwellMs, 400)) { hotSince = 0; peek(false); return; }
+  } else hotSince = 0;
+  setDockMode('island');
+  layoutDock();   // agents came or went: the sides appear or go
+}
+
 function peek(forced) {
   peekHwnd = fg ? fg.hwnd : 0;
   forcedPeek = forced;
   leaveSince = 0;
-  setDockMode('peek');
+  setDockMode(isIsland() ? 'open' : 'peek');
 }
 
 // ---------- foreground window watcher ----------
@@ -438,6 +515,11 @@ const startedAtLogin = () => process.argv.includes('--startup') || (process.plat
 
 // ---------- settings application ----------
 function toggleDock() {
+  if (isIsland() && settings.dockEnabled) {
+    if (dockMode === 'open') { forcedPeek = false; suppressPeek = true; setDockMode('island'); }
+    else peek(true);
+    return;
+  }
   if (dockMode === 'peek') { forcedPeek = false; suppressPeek = true; setDockMode(hiddenMode()); }
   else if (lastFocusMode) peek(true);
   else applySettings({ dockEnabled: !settings.dockEnabled });
@@ -466,15 +548,17 @@ function applySettings(patch) {
   if (approvals && !settings.approvalsEnabled) { approvals.stop(); approvals = null; }
   else if (!approvals) startApprovals();
   else if ('approvalWaitSeconds' in patch) approvals.setWaitSeconds(settings.approvalWaitSeconds);
-  if (dockWin && dockMode !== 'hidden') dockWin.setBounds(dockBounds());
+  if ('island' in patch) relayoutDock(); else layoutDock();
   if (tray) buildTrayMenu();
-  for (const w of [mainWin, dockWin]) if (w && !w.isDestroyed()) w.webContents.send('settings', settings);
+  for (const w of [mainWin, dockWin]) if (w && !w.isDestroyed()) w.webContents.send('settings', sharedSettings());
   collectTick();
 }
 
 // ---------- IPC ----------
-ipcMain.handle('settings:get', () => settings);
-ipcMain.handle('settings:set', (_e, patch) => { applySettings(patch || {}); return settings; });
+// hasNotch is not a setting: it tells Settings whether to offer the island.
+const sharedSettings = () => ({ ...settings, hasNotch: !!notch });
+ipcMain.handle('settings:get', () => sharedSettings());
+ipcMain.handle('settings:set', (_e, patch) => { delete patch?.hasNotch; applySettings(patch || {}); return sharedSettings(); });
 ipcMain.handle('state:get', () => lastState);
 ipcMain.handle('detail:get', (_e, sessionId, agentId) => {
   const s = lastState?.sessions.find((x) => x.id === sessionId);
@@ -490,7 +574,7 @@ ipcMain.on('dock:height', (_e, h) => {
   const nh = Math.max(60, Math.ceil(Number(h) || 0));
   if (nh === dockContentH) return;
   dockContentH = nh;
-  if (dockWin && dockMode !== 'hidden') dockWin.setBounds(dockBounds());
+  layoutDock();
 });
 ipcMain.on('open-dashboard', (_e, sessionId) => showMain(sessionId));
 ipcMain.handle('history:get', () => history.get());
@@ -550,7 +634,9 @@ app.whenReady().then(() => {
   refreshHistory();
   setInterval(refreshHistory, 30000);
   setInterval(dockTick, 80);
-  screen.on('display-metrics-changed', () => { if (dockWin && dockMode !== 'hidden') dockWin.setBounds(dockBounds()); });
+  refreshNotch();
+  const displaysChanged = () => { refreshNotch(); layoutDock(); };
+  for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, displaysChanged);
 });
 app.on('activate', () => showMain());   // macOS: click on the Dock icon
 app.on('before-quit', () => { quitting = true; });

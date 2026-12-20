@@ -83,6 +83,9 @@ not show permission prompts yet. The agents under Others have not been run one b
 - Click an agent to bring its terminal to the front. Right-click to open it in the main window.
 - Behind a maximized or fullscreen app the window hides. When an agent needs you, a small icon with a blinking dot appears at the
   top right. Clicks pass through it. Hover over it, or rest the cursor on the right screen edge, to open the window.
+- On a MacBook with a camera notch the window grows out of the notch instead. Beside the notch you see the app mark and how
+  many agents run, or a blinking dot when one needs you. Hover over it to open the list. It stays there over fullscreen apps
+  too. Settings > Floating window turns this off.
 
 ### Main window
 

@@ -43,6 +43,11 @@ Not automated there: anything behind a permission dialog. Test with version 1.3.
       window below the notch, out of line with the app's hover zones. Now `foreground.js` reports `notch` and `main.js` places the window
       12 pt below it. `test/fullscreen-mac.js` checks this when there is a notch.
 - [ ] Fullscreen while an agent needs you: the small icon with the blinking dot appears at the top right, clear of the notch, and opens on hover.
+      On a Mac with a notch this is the island's job unless it is turned off in Settings.
+- [ ] The island (Mac with a notch): the collapsed shape meets the top of the screen and hugs the notch, hover opens it, moving away
+      closes it, and the menu bar items beside it still take clicks. Answer a permission prompt and type a reply in it. Try it
+      over a fullscreen app, with an external monitor as the main screen (then the corner window is used), and with the island
+      turned off in Settings. `ISLAND=1` and `ISLAND=0` run `test/fullscreen-mac.js` for each.
 - [ ] The same with a second monitor, and with the Dock set to hide.
 - [ ] Settings > Accent color > Custom: the color picker opens in a sensible place, and both windows and the menu bar icon follow.
 - [ ] Start at login works after a restart.
@@ -60,4 +65,3 @@ For a bug: reproduce it, fix the cause, add a test where one is possible, and ru
 Don't start these without a new request from the owner:
 
 - The iPhone app. Dropped for now. Notes on how it could work are in this file's history (commit 344972e).
-- A Dynamic Island-style window on the Mac itself.

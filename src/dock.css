@@ -54,6 +54,41 @@ body[data-mode="icon"] #icon .blink { animation: blink 1.2s ease-in-out infinite
 @keyframes blink { 50% { opacity: 0.1; } }
 @media (prefers-reduced-motion: reduce) { body[data-mode="icon"] #icon .blink { animation: none; } }
 
+/* Island: on a Mac with a camera notch the window grows out of the notch (main.js, islandInfo).
+   The panel is the black shape; its size animates between the collapsed and open sizes main.js sends. */
+#bar { display: none; }
+body[data-layout="island"] #panel {
+  position: absolute; top: 0; left: 50%; margin: 0;
+  width: var(--cw); height: var(--top); max-height: none; overflow: hidden;
+  background: #000; border: 0; border-radius: 0 0 10px 10px; box-shadow: none;
+  transform: translateX(-50%); opacity: 1;
+  transition: width 260ms var(--ease), height 260ms var(--ease), border-radius 260ms var(--ease), box-shadow 260ms var(--ease);
+}
+body[data-layout="island"][data-mode="open"] #panel {
+  width: var(--ow); height: var(--oh); border-radius: 0 0 22px 22px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+body[data-layout="island"][data-mode="hidden"] #panel { opacity: 0; transition: none; }
+body[data-layout="island"] #bar {
+  display: flex; align-items: center; justify-content: space-between; flex: none;
+  height: var(--top); padding: 0 18px; white-space: nowrap;
+}
+#bar img { width: 16px; height: 16px; opacity: 0.85; }
+#bar-count { display: flex; align-items: center; gap: 6px; font: 12px var(--mono); color: var(--text-2); }
+#bar-count.need { color: var(--need); }
+#bar-count .blink { width: 7px; height: 7px; border-radius: 50%; background: var(--need); animation: blink 1.2s ease-in-out infinite; }
+/* The list keeps its open width while the shape grows, so nothing reflows during the animation. */
+body[data-layout="island"] #head, body[data-layout="island"] #tree {
+  width: var(--ow); align-self: center; flex: none; opacity: 0; transition: opacity 120ms var(--ease);
+}
+body[data-layout="island"] #tree { flex: 1 1 auto; min-height: 0; padding: 4px 8px 10px; }
+body[data-layout="island"] header { padding: 4px 20px 8px; }
+body[data-layout="island"][data-mode="open"] #head,
+body[data-layout="island"][data-mode="open"] #tree { opacity: 1; transition-delay: 90ms; }
+@media (prefers-reduced-motion: reduce) {
+  body[data-layout="island"] #panel, body[data-layout="island"] #head, body[data-layout="island"] #tree { transition: none; }
+  #bar-count .blink { animation: none; }
+}
+
 header {
   cursor: pointer;
   display: flex; align-items: baseline; gap: 8px;

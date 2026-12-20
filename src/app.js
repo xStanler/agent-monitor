@@ -378,6 +378,7 @@ function fillSettings(s) {
   if (!s) return;
   window.Accent.apply(s.accent);
   fillAccent(s.accent);
+  $('island-row').hidden = !s.hasNotch;
   for (const el of form.elements) {
     if (!el.name || !(el.name in s) || el === document.activeElement) continue;
     if (el.type === 'checkbox') el.checked = !!s[el.name];
