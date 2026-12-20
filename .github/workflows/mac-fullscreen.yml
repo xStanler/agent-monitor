@@ -1,0 +1,21 @@
+name: Mac fullscreen
+# The floating window over another app's fullscreen, on a real macOS desktop.
+on:
+  push:
+    branches: [main]
+    paths: [src/main.js, src/foreground.js, test/fullscreen-mac.js, package-lock.json, .github/workflows/mac-fullscreen.yml]
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx electron test/fullscreen-mac.js
+        timeout-minutes: 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: picture, path: '*.png' }

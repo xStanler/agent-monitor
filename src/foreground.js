@@ -22,22 +22,33 @@ function snap() {
   const pid = app ? app.processIdentifier : 0;
   const bid = app && app.bundleIdentifier ? ObjC.unwrap(app.bundleIdentifier) : '';
   const list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0))) || [];
-  let w = null;
-  for (const x of list) if (x.kCGWindowOwnerPID === pid && x.kCGWindowLayer === 0 && x.kCGWindowBounds.Width > 1 && x.kCGWindowBounds.Height > 1) { w = x; break; }
   const screens = $.NSScreen.screens, n = screens.count;
   const H = screens.objectAtIndex(0).frame.size.height;   // Cocoa's origin is bottom-left of the primary screen
   const box = (f) => [f.origin.x, H - (f.origin.y + f.size.height), f.origin.x + f.size.width, H - f.origin.y];
-  let r = [0, 0, 0, 0], mon = box(screens.objectAtIndex(0).frame), vis = mon;
-  if (w) {
-    const b = w.kCGWindowBounds;
-    r = [b.X, b.Y, b.X + b.Width, b.Y + b.Height];
-    const cx = b.X + b.Width / 2, cy = b.Y + b.Height / 2;
-    for (let i = 0; i < n; i++) {
-      const s = screens.objectAtIndex(i), m = box(s.frame);
-      if (cx >= m[0] && cx < m[2] && cy >= m[1] && cy < m[3]) { mon = m; vis = box(s.visibleFrame); break; }
-    }
+  const scr = [];
+  for (let i = 0; i < n; i++) {
+    const s = screens.objectAtIndex(i);
+    let notch = 0;
+    try { notch = s.safeAreaInsets.top || 0; } catch (e) { }
+    scr.push({ mon: box(s.frame), vis: box(s.visibleFrame), notch: notch });
   }
   const near = (a, b) => Math.abs(a - b) <= 3;
+  // Beside a camera notch, a fullscreen window starts below the notch.
+  const covers = (r, s) => r[0] <= s.mon[0] && r[2] >= s.mon[2] && r[3] >= s.mon[3] && r[1] <= s.mon[1] + (s.notch ? s.notch + 1 : 0);
+  // The frontmost window of the app. In fullscreen that can be a strip with its title bar, above the screen
+  // or over its top edge, so a window that fills a screen wins and one outside every screen doesn't count.
+  let w = null, r = [0, 0, 0, 0], at = scr[0], full = false;
+  for (const x of list) {
+    const b = x.kCGWindowBounds;
+    if (x.kCGWindowOwnerPID !== pid || x.kCGWindowLayer !== 0 || b.Width <= 1 || b.Height <= 1) continue;
+    const q = [b.X, b.Y, b.X + b.Width, b.Y + b.Height], cx = b.X + b.Width / 2, cy = b.Y + b.Height / 2;
+    const on = scr.filter((s) => cx >= s.mon[0] && cx < s.mon[2] && cy >= s.mon[1] && cy < s.mon[3])[0];
+    if (!on) continue;
+    full = covers(q, on);
+    if (!w || full) { w = x; r = full ? on.mon : q; at = on; }
+    if (full) break;
+  }
+  const mon = at.mon, vis = at.vis;
   const zoomed = !!w && near(r[0], vis[0]) && near(r[1], vis[1]) && near(r[2], vis[2]) && near(r[3], vis[3]);
   return { hwnd: w ? w.kCGWindowNumber : 0, pid: pid, cls: bid, zoomed: zoomed, r: r, mon: mon, lbtn: ($.NSEvent.pressedMouseButtons & 1) !== 0, tab: false, esc: false, units: 'dip' };
 }

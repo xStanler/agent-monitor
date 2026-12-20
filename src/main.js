@@ -95,6 +95,7 @@ function createDockWindow() {
     frame: false, transparent: true, resizable: false, movable: false,
     skipTaskbar: true, alwaysOnTop: true, focusable: false, show: false,
     hasShadow: false, backgroundColor: '#00000000',
+    ...(process.platform === 'darwin' ? { type: 'panel' } : {}),   // macOS shows only panels over another app's fullscreen space
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
   dockWin.setAlwaysOnTop(true, 'screen-saver');
