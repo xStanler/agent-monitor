@@ -13,7 +13,8 @@ const claudeHooks = require('./hooks-install');
 const agentHooks = require('./agent-connect').create();
 const { createStatus } = require('./agent-status');
 const { startForegroundWatch } = require('./foreground');
-const { watchRemote } = require('./remote');
+const { watchRemote, withoutLocal, openTarget } = require('./remote');
+const island = require('./island');
 const { startPosix } = require('./platform/terminals');
 const mac = process.platform === 'darwin' ? require('./platform/mac') : null;
 const APP_DIR = path.join(__dirname, '..');
@@ -135,7 +136,6 @@ function dockDisplay() { return screen.getPrimaryDisplay(); }
 // Collapsed it is a black shape as tall as the notch, with the app mark and the count beside it while agents run.
 // Hovering it (or the shortcut) opens it downwards into the list. It stays over fullscreen apps, so no peeking there.
 let notch = null;            // { top, x, width } of the main screen, from platform/mac.js
-const WING = 56;             // room on each side of the notch
 const isIsland = () => !!notch && settings.island !== false;
 async function refreshNotch() {
   if (!mac) return;
@@ -143,15 +143,12 @@ async function refreshNotch() {
   if (JSON.stringify(n) === JSON.stringify(notch)) return;
   notch = n;
   relayoutDock();
+  // Settings shows the island option only on a screen with a notch.
+  for (const w of [mainWin, dockWin]) if (w && !w.isDestroyed()) w.webContents.send('settings', sharedSettings());
 }
 function islandRects() {
-  const d = dockDisplay().bounds;
-  const cx = d.x + notch.x + notch.width / 2;
-  const cw = notch.width + (lastState?.sessions.length ? WING * 2 : 0);
-  const ow = Math.max(settings.dockWidth + 40, notch.width + WING * 2);
-  const oh = Math.round(Math.min(dockContentH, MAX_DOCK_H, d.height - 40));
-  return { collapsed: { x: Math.round(cx - cw / 2), y: d.y, width: cw, height: notch.top },
-    open: { x: Math.round(cx - ow / 2), y: d.y, width: ow, height: oh } };
+  return island.islandRects({ display: dockDisplay().bounds, notch, sessions: lastState?.sessions.length || 0,
+    dockWidth: settings.dockWidth, contentH: dockContentH, maxH: MAX_DOCK_H });
 }
 function islandInfo() {
   if (!isIsland()) return null;
@@ -191,8 +188,8 @@ function dockBounds(mode = dockMode) {
   const x = area.x + area.width - w + (focus ? PAD - 2 : 0);
   // Over a fullscreen app macOS keeps windows below the camera notch strip, so start below it ourselves:
   // the hover zones in dockTick are computed from these bounds and must match where the window really is.
-  const notch = focus && fg && fg.notch > 0 ? fg.notch : 0;
-  const y = area.y + notch + 12;
+  // The main screen's notch, not the front window's screen: this window is always on the main screen.
+  const y = area.y + (focus && notch ? notch.top : 0) + 12;
   return { x: Math.round(x), y: Math.round(y), width: w, height: Math.round(h) };
 }
 
@@ -290,7 +287,7 @@ function islandTick() {
     layoutDock();   // the list grew or shrank
     return;
   }
-  const over = near(r.collapsed, 0);
+  const over = near(r.hot, 0);   // the notch only: the wings sit over menu bar items
   if (!over) suppressPeek = false;
   if (over && !suppressPeek && !(fg && fg.lbtn)) {
     if (!hotSince) hotSince = now;
@@ -360,9 +357,7 @@ const ASK_FRESH_MS = 30 * 60 * 1000;   // an unanswered closing question stops a
 const dismissedAsks = new Map();       // sessionId -> `since` of the turn that was answered or set aside
 function enrich(base) {
   // Cloud and Remote Control sessions, minus the ones running here (shown from their session files).
-  const bare = (id) => String(id || '').replace(/^[a-z]+_/, '');
-  const here = new Set(base.sessions.map((s) => bare(s.bridge)).filter(Boolean));
-  const cloud = remote ? remote.cloud().filter((s) => !here.has(bare(s.id))).map((s) => ({ ...s, agent: CLAUDE })) : [];
+  const cloud = remote ? withoutLocal(remote.cloud(), base.sessions).map((s) => ({ ...s, agent: CLAUDE })) : [];
   const state = { ...base, sessions: [...base.sessions.map((s) => ({ ...s, agent: CLAUDE })), ...(others ? others.sessions().map((s) => ({ ...status.merge(s) })) : []), ...cloud] };
   state.limits = readLimits();
   state.burn = burn.snapshot(Date.now(), state.limits);
@@ -421,12 +416,17 @@ async function startApprovals() {
 async function openTerminalFor(sessionId) {
   const s = lastState?.sessions.find((x) => x.id === sessionId);
   if (!s) return { ok: false, message: 'Agent not found' };
-  if (s.url) { shell.openExternal(s.url); return { ok: true, message: '' }; }
-  if (s.jobId) {   // a background session: open it in a new terminal
-    if (process.platform === 'win32') return { ok: false, message: `Run "claude attach ${s.jobId}" in a terminal` };
-    const cmd = `claude attach ${s.jobId}`;   // jobId is checked to be [A-Za-z0-9_-] in remote.js
+  const t = openTarget(s);
+  if (t.url) {
+    try { await shell.openExternal(t.url); return { ok: true, message: '' }; }
+    catch (e) { return { ok: false, message: `Couldn't open the browser: ${e.message}` }; }
+  }
+  if (t.attach) {   // a background session: open it in a new terminal
+    const cmd = `claude attach ${t.attach}`;   // openTarget allows only a letter or digit first, then [A-Za-z0-9_-]
+    if (process.platform === 'win32') return { ok: false, message: `Run "${cmd}" in a terminal` };
     return startPosix({ cwd: s.cwd || require('os').homedir(), prompt: '', terminal: settings.terminal || undefined, start: { bare: cmd, cmd } });
   }
+  if (s.remote || s.jobId) return { ok: false, message: 'This session has no terminal here' };
   return focusTerminal({ pid: s.pid, name: s.name, cwd: s.cwd });
 }
 

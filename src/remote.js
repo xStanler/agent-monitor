@@ -15,8 +15,8 @@ const API = 'https://api.anthropic.com/v1/code/sessions?limit=60';
 const BACKGROUND_EVERY_MS = 4000;
 const CLOUD_EVERY_MS = 20000;
 const STALE_MS = 12 * 3600e3;   // waiting this long: still listed, but no longer counted as needing you
-const OLD_MS = 24 * 3600e3;     // nothing for this long: not running any more, so not listed
-const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
+const OLD_MS = 24 * 3600e3;     // waiting or idle this long: no longer listed (working ones always are)
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;   // no leading '-', so never read as an option
 const ZERO = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
 
 const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
@@ -36,10 +36,11 @@ function backgroundFromRows(rows, now = Date.now(), jobState = readJobState) {
     const state = String(x.state || x.status || '');
     const waiting = /block|wait|input|permission/i.test(state);
     const stale = waiting && now - since > STALE_MS;
-    if (now - since > OLD_MS) return null;
+    const busy = /work|run|busy/i.test(state);
+    if (!busy && now - since > OLD_MS) return null;
     return {
       sessionId: x.sessionId, jobId: x.id, cwd: x.cwd || '', name: x.name || '', kind: 'background',
-      status: waiting && !stale ? 'waiting' : /work|run|busy/i.test(state) ? 'busy' : 'idle',
+      status: waiting && !stale ? 'waiting' : busy ? 'busy' : 'idle',
       stale, needs: waiting ? String(job.needs || '') : '',
       startedAt: x.startedAt || 0, updatedAt: since, statusUpdatedAt: since,
     };
@@ -142,4 +143,20 @@ function watchRemote({ enabled, onChange }) {
   };
 }
 
-module.exports = { watchRemote, backgroundFromRows, cloudFromRows, cloudSession };
+/** Cloud sessions minus those running on this computer, which are shown from their session files.
+ *  Local files name them session_X (bridgeSessionId), claude.ai names them cse_X. */
+function withoutLocal(cloud, local) {
+  const bare = (id) => String(id || '').replace(/^[a-z]+_/, '');
+  const here = new Set(local.map((s) => bare(s.bridge)).filter(Boolean));
+  return cloud.filter((s) => !here.has(bare(s.id)));
+}
+
+/** Where clicking a session without a local terminal goes: { url } for claude.ai, { attach: jobId } for a
+ *  background one, {} otherwise. Checked again here, as the result goes into a URL or a shell command. */
+function openTarget(s) {
+  if (s.url && /^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9_-]+$/.test(s.url)) return { url: s.url };
+  if (s.jobId && SAFE_ID.test(s.jobId)) return { attach: s.jobId };
+  return {};
+}
+
+module.exports = { watchRemote, backgroundFromRows, cloudFromRows, cloudSession, withoutLocal, openTarget };
