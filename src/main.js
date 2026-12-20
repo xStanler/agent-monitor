@@ -13,6 +13,8 @@ const claudeHooks = require('./hooks-install');
 const agentHooks = require('./agent-connect').create();
 const { createStatus } = require('./agent-status');
 const { startForegroundWatch } = require('./foreground');
+const { watchRemote } = require('./remote');
+const { startPosix } = require('./platform/terminals');
 const mac = process.platform === 'darwin' ? require('./platform/mac') : null;
 const APP_DIR = path.join(__dirname, '..');
 const { sendInput } = require('./send-input');
@@ -33,6 +35,7 @@ const DEFAULTS = {
   sliver: true,            // small icon with a blinking dot while hidden and an agent needs you
   contextLimit: 200000,
   dockWidth: 300,
+  remoteSessions: true,    // background sessions, and cloud / Remote Control ones from claude.ai
   island: true,            // macOS with a camera notch: the floating window grows out of the notch
   // Ctrl+Alt is AltGr: avoid letters it types somewhere common (A is ą on a Polish keyboard).
   shortcut: 'Control+Alt+D',      // floating window
@@ -338,7 +341,7 @@ async function collectTick() {
   if (collecting) return;
   collecting = true;
   try {
-    baseState = await collector.tick(settings);
+    baseState = await collector.tick(settings, remote ? remote.background() : []);
     publishState();
   } catch (e) {
     console.error('collector error', e);
@@ -348,6 +351,7 @@ async function collectTick() {
 // Adds what other sources know to the collector snapshot: plan limits, exact context window
 // sizes from the statusline, and permission prompts waiting in the approval server.
 let baseState = null;
+let remote = null;   // remote.js: background, cloud and Remote Control sessions
 let others = null;   // agents other than Claude Code, see agents.js
 const status = createStatus({ owner: (pid) => (others ? others.owner(pid) : 0), refresh: () => (others ? others.refresh() : Promise.resolve()), onChange: () => publishState() });
 const CLAUDE = { id: 'claude', name: 'Claude Code' };
@@ -355,7 +359,11 @@ const NEEDS_KINDS = ['question', 'permission', 'input', 'asked'];
 const ASK_FRESH_MS = 30 * 60 * 1000;   // an unanswered closing question stops asking for attention after this
 const dismissedAsks = new Map();       // sessionId -> `since` of the turn that was answered or set aside
 function enrich(base) {
-  const state = { ...base, sessions: [...base.sessions.map((s) => ({ ...s, agent: CLAUDE })), ...(others ? others.sessions().map((s) => ({ ...status.merge(s) })) : [])] };
+  // Cloud and Remote Control sessions, minus the ones running here (shown from their session files).
+  const bare = (id) => String(id || '').replace(/^[a-z]+_/, '');
+  const here = new Set(base.sessions.map((s) => bare(s.bridge)).filter(Boolean));
+  const cloud = remote ? remote.cloud().filter((s) => !here.has(bare(s.id))).map((s) => ({ ...s, agent: CLAUDE })) : [];
+  const state = { ...base, sessions: [...base.sessions.map((s) => ({ ...s, agent: CLAUDE })), ...(others ? others.sessions().map((s) => ({ ...status.merge(s) })) : []), ...cloud] };
   state.limits = readLimits();
   state.burn = burn.snapshot(Date.now(), state.limits);
   const pending = approvals ? approvals.list().map(({ input, ...rest }) => rest) : [];
@@ -374,12 +382,12 @@ function enrich(base) {
     } else if (s.ask && Date.now() - s.since < ASK_FRESH_MS && dismissedAsks.get(s.id) !== s.since) {
       s.state = { kind: 'asked', label: 'Asked you something', detail: s.ask, from: null };
     }
-    s.canReply = s.agent.id === CLAUDE.id && s.status === 'idle' && !req;
+    s.canReply = s.agent.id === CLAUDE.id && !!s.pid && s.status === 'idle' && !req;
     s.needsYou = NEEDS_KINDS.includes(s.state.kind);
   }
   const rank = { question: 0, permission: 0, input: 1, asked: 1, working: 2, running: 3, idle: 4 };
   state.sessions.sort((a, b) => (rank[a.state.kind] - rank[b.state.kind]) || (b.lastTs - a.lastTs));
-  const more = state.sessions.filter((s) => s.agent.id !== CLAUDE.id);
+  const more = state.sessions.filter((s) => s.agent.id !== CLAUDE.id || s.remote);
   state.counts = { ...state.counts, working: state.counts.working + more.filter((s) => s.state.kind === 'working').length,
     subagents: state.counts.subagents + more.reduce((n, s) => n + s.subagents.length, 0), sessions: state.sessions.length, needsYou: state.sessions.filter((s) => s.needsYou).length };
   return state;
@@ -413,6 +421,12 @@ async function startApprovals() {
 async function openTerminalFor(sessionId) {
   const s = lastState?.sessions.find((x) => x.id === sessionId);
   if (!s) return { ok: false, message: 'Agent not found' };
+  if (s.url) { shell.openExternal(s.url); return { ok: true, message: '' }; }
+  if (s.jobId) {   // a background session: open it in a new terminal
+    if (process.platform === 'win32') return { ok: false, message: `Run "claude attach ${s.jobId}" in a terminal` };
+    const cmd = `claude attach ${s.jobId}`;   // jobId is checked to be [A-Za-z0-9_-] in remote.js
+    return startPosix({ cwd: s.cwd || require('os').homedir(), prompt: '', terminal: settings.terminal || undefined, start: { bare: cmd, cmd } });
+  }
   return focusTerminal({ pid: s.pid, name: s.name, cwd: s.cwd });
 }
 
@@ -563,7 +577,7 @@ ipcMain.handle('settings:set', (_e, patch) => { delete patch?.hasNotch; applySet
 ipcMain.handle('state:get', () => lastState);
 ipcMain.handle('detail:get', (_e, sessionId, agentId) => {
   const s = lastState?.sessions.find((x) => x.id === sessionId);
-  if (s && s.agent.id !== CLAUDE.id) return { sessionId, agentId: null, kind: 'session', session: s, subagent: null, model: null, context: null, tokens: null, events: status.events(s.pid), now: Date.now() };
+  if (s && (s.agent.id !== CLAUDE.id || s.remote)) return { sessionId, agentId: null, kind: 'session', session: s, subagent: null, model: null, context: null, tokens: null, events: s.remote ? [] : status.events(s.pid), now: Date.now() };
   const d = collector.detail(sessionId, agentId || null, settings);
   if (d && s) {
     d.session = s;   // enriched: approvals, exact context size
@@ -630,6 +644,7 @@ app.whenReady().then(() => {
   startWatcher();
   others = watchAgents({ agents: () => allAgents(settings.otherAgents), onChange: publishState });
   startApprovals();
+  remote = watchRemote({ enabled: () => settings.remoteSessions !== false, onChange: publishState });
   collectTick();
   setInterval(collectTick, 1000);
   refreshHistory();
@@ -644,6 +659,7 @@ app.on('before-quit', () => { quitting = true; });
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   if (watcher) watcher.kill();
+  if (remote) remote.stop();
   if (others) others.stop();
   if (approvals) approvals.stop();   // pending prompts go back to the terminal
 });

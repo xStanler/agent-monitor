@@ -132,6 +132,8 @@ header .counts .need { color: var(--need); font-family: inherit; }
 .dot.needs { background: var(--need); }
 .sub .dot { width: 6px; height: 6px; }
 
+/* Where a session runs when it has no terminal here: Background, Cloud, Other computer (remote.js). */
+.place { flex: none; font-size: 10px; line-height: 14px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--muted); }
 .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .model { margin-left: auto; flex: none; font-size: 11px; color: var(--muted); }
 .model + .ctx { margin-left: 8px; }

@@ -311,10 +311,13 @@ class Collector {
     return out;
   }
 
-  async tick(settings) {
+  // extra: sessions without a session file, such as background ones (remote.js).
+  async tick(settings, extra = []) {
     if (Date.now() - this.lastDiscover > DISCOVER_EVERY_MS) await this.discover();
     await this.refreshTranscripts();
-    return this.build(settings, await this.liveSessions());
+    const live = await this.liveSessions();
+    const known = new Set(live.map((s) => s.sessionId));
+    return this.build(settings, [...live, ...extra.filter((s) => !known.has(s.sessionId))]);
   }
 
   // Everything the detail pane shows for one agent (session) or one of its subagents.
@@ -405,16 +408,21 @@ class Collector {
       subagents.sort((a, b) => (b.running - a.running) || (b.lastTs - a.lastTs));
       const runningSubs = subagents.filter((x) => x.running);
 
+      let state = stateOf(s.status, t, runningSubs);
+      if (s.stale) state = { kind: 'idle', label: 'Waiting for you', detail: s.needs || '', from: null };
+      else if (state.kind === 'input' && s.needs) state = { ...state, detail: s.needs };
       sessions.push({
         id: s.sessionId,
-        pid: s.pid,
+        pid: s.pid || 0,
+        ...(s.jobId ? { jobId: s.jobId, place: 'Background' } : {}),
+        bridge: s.bridgeSessionId || null,
         name: s.name || path.basename(s.cwd || '') || s.sessionId.slice(0, 8),
         cwd: s.cwd || '',
         kind: s.kind || 'interactive',
         status: s.status || 'unknown',
         since: s.statusUpdatedAt || s.updatedAt || s.startedAt || 0,
         startedAt: s.startedAt || 0,
-        state: stateOf(s.status, t, runningSubs),
+        state,
         ask: s.status === 'idle' && t?.ended ? closingQuestion(t.lastText) : '',
         model: t?.model || null,
         context: this.contextOf(t, settings),
