@@ -601,10 +601,17 @@ ipcMain.handle('memory:get', async (_e, { sid, project, page } = {}) => {
   const sessions = !page ? [] : [...new Set([...live.map((x) => x.id), ...collector.mainFiles.keys()])]
     .filter((id) => vault.usedBy(collector.touched(id)).size)
     .map((id) => { const s = live.find((x) => x.id === id); return { id, name: s?.name || titles.get(id) || id.slice(0, 8), live: !!s }; });
-  const g = page || own || used.size ? vault.graph({ project: own, used }) : { nodes: [], links: [], older: 0 };
+  // With a session, only the notes it read or changed: from every project (or the chosen one), each entry opened so a used one is never folded into its project.
+  const g = sid ? onlyUsed(used.size ? vault.graph({ project: page ? own : null, used, few: Infinity }) : null)
+    : page || own ? vault.graph({ project: own, used }) : { nodes: [], links: [], older: 0 };
   const count = (how) => g.nodes.filter((n) => n.used === how).length;
   return { root, project: own, projects: vault.projects(), sessions, notes: vault.notes.length, read: count('read'), changed: count('changed'), ...g };
 });
+function onlyUsed(g) {
+  if (!g) return { nodes: [], links: [], older: 0 };
+  const nodes = g.nodes.filter((n) => n.used), keep = new Set(nodes.map((n) => n.id));
+  return { nodes, links: g.links.filter(([a, b]) => keep.has(a) && keep.has(b)), older: 0 };
+}
 ipcMain.handle('memory:note', (_e, id) => vault.text(id));
 ipcMain.handle('memory:open', async (_e, id) => {
   const n = vault.text(id);           // only notes of the vault, never a path from the page

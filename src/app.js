@@ -247,7 +247,7 @@ function paintMemory() {
   const older = d.older ? `${count(d.older)} older ${d.older === 1 ? 'entry' : 'entries'} not shown` : '';
   mem('m-sum').textContent = !d.root ? (d.missing ? `The folder ${d.missing} was not found. Choose another in Settings.` : 'No memory vault was found. Choose its folder in Settings.')
     : (memoryPage ? [`${plural(d.notes, 'note')} in ${plural(d.projects.length, 'project')}`, sid ? used || 'this session used none' : '', older, d.root]
-      : [d.project || 'No project in the vault covers this folder', used, older]).filter(Boolean).join(' · ');
+      : [d.project || 'No project in the vault covers this folder', used || 'this session used no memory', older]).filter(Boolean).join(' · ');
   mem('m-more').hidden = memoryPage;
   mem('m-pickers').hidden = !memoryPage || !d.root;
   const some = !!d.nodes?.length;
@@ -262,7 +262,7 @@ function paintMemory() {
   mGraph.draw(d, !!used);
   const kinds = Object.keys(window.Memory.KINDS).filter((k) => d.nodes.some((n) => n.kind === k));
   window.UI.setHtml(mem('m-legend'), kinds.map((k) => `<span class="${k}" data-kind="${k}">${window.Memory.KINDS[k]}</span>`).join('') +
-    (used ? '<span class="project" data-kind="log">Read by this session</span><span class="project" data-kind="log" data-ring>Changed by it</span><span class="project dim" data-kind="log">Not used</span>' : ''));
+    (used ? '<span class="project" data-kind="log">Read by this session</span><span class="project" data-kind="log" data-ring>Changed by it</span>' : ''));
   for (const x of mem('m-legend').querySelectorAll('[data-kind]')) if (!x.querySelector('svg')) {
     const v = window.Memory.svg('svg', { viewBox: '-8 -8 16 16', 'aria-hidden': 'true' });
     window.Memory.shape({ kind: x.dataset.kind }, v, x.dataset.kind === 'project' ? 7 : 5);
