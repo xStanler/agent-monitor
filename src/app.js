@@ -261,11 +261,11 @@ function paintMemory() {
   if (!some) return;
   mGraph.draw(d, !!used);
   const kinds = Object.keys(window.Memory.KINDS).filter((k) => d.nodes.some((n) => n.kind === k));
-  window.UI.setHtml(mem('m-legend'), kinds.map((k) => `<span data-kind="${k}">${window.Memory.KINDS[k]}</span>`).join('') +
-    (used ? '<span class="lit-key" data-kind="log">Read by this session</span><span class="lit-key" data-kind="log" data-ring>Changed by it</span><span class="dim" data-kind="log">Not used</span>' : ''));
+  window.UI.setHtml(mem('m-legend'), kinds.map((k) => `<span class="${k}" data-kind="${k}">${window.Memory.KINDS[k]}</span>`).join('') +
+    (used ? '<span class="project" data-kind="log">Read by this session</span><span class="project" data-kind="log" data-ring>Changed by it</span><span class="project dim" data-kind="log">Not used</span>' : ''));
   for (const x of mem('m-legend').querySelectorAll('[data-kind]')) if (!x.querySelector('svg')) {
     const v = window.Memory.svg('svg', { viewBox: '-8 -8 16 16', 'aria-hidden': 'true' });
-    window.Memory.shape({ kind: x.dataset.kind }, v, x.dataset.kind === 'project' ? 7 : 4);
+    window.Memory.shape({ kind: x.dataset.kind }, v, x.dataset.kind === 'project' ? 7 : 5);
     if ('ring' in x.dataset) window.Memory.svg('circle', { class: 'm-ring', r: 8 }, v);
     x.prepend(v);
   }
@@ -285,7 +285,7 @@ async function pickNote(id) {
   const used = mData?.nodes.find((x) => x.id === id)?.used;
   const date = /^\d{4}-\d{2}-\d{2}/.exec(n.date)?.[0];
   const about = [window.Memory.KINDS[n.kind], n.kind !== 'project' && n.project, date && dateFmt(dayTs(date), { day: 'numeric', month: 'short', year: 'numeric' }), used && `${used} by this session`];
-  mem('m-note').innerHTML = `<h3>${esc(n.title)}</h3><div class="m-kind">${esc(about.filter(Boolean).join(' · '))}</div>
+  mem('m-note').innerHTML = `<h3>${esc(n.title)}</h3><div class="m-kind ${n.kind}">${esc(about.filter(Boolean).join(' · '))}</div>
     <div class="m-text">${window.Memory.noteHtml(n.text) || '<p>This note is empty</p>'}</div>
     <div class="m-acts"><button class="btn" data-open type="button">Open in Obsidian</button>${memoryPage && n.kind === 'project' && n.project !== mProject ? '<button class="btn" data-enter type="button">Show only this project</button>' : ''}<button class="btn ghost" data-close type="button">Close</button></div>`;
   mem('m-note').dataset.project = n.project;

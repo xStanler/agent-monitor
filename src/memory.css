@@ -1,5 +1,12 @@
 /* The memory vault as a graph (memory.js) */
 .memory [hidden], .memory[hidden] { display: none !important; }
+/* what a note is. Checked for contrast and color blindness on --card; orange is left out, it means "needs you" */
+.memory { --decision: #e24d8b; --lesson: #0aac23; --log: #338ced; --plain: #a1a1a6; }
+.project { --kind: var(--text); }
+.decision { --kind: var(--decision); }
+.lesson { --kind: var(--lesson); }
+.log, .m-node.session, .m-link.session, [data-kind="session"] { --kind: var(--log); }
+.home, .note { --kind: var(--plain); }
 .m-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
 .memory .m-head h2 { margin: 0; }
 .memory.page .m-head { display: block; margin-bottom: 20px; }
@@ -13,52 +20,53 @@
 
 .m-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .m-body.open { grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); }
-.m-graph { position: relative; height: 340px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.m-graph { position: relative; height: clamp(260px, var(--tall, 340px), 560px); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .page .m-graph { height: max(420px, calc(100vh - 290px)); }
 .m-graph > svg { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
 .m-graph > svg.dragging { cursor: grabbing; }
 .m-tools { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; }
 .m-tools .btn { height: 28px; min-width: 28px; padding: 0 8px; font-size: 12px; }
 
-.m-links line { stroke: var(--text); stroke-opacity: 0.16; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.m-links line.used { stroke-opacity: 0.4; }
+.m-areas path { fill: var(--raised); stroke: var(--raised); stroke-width: 20; stroke-linejoin: round; opacity: 0.55; }
+.m-link { fill: none; stroke: var(--kind); stroke-opacity: 0.42; stroke-width: 1.25; vector-effect: non-scaling-stroke; transition: stroke-opacity 140ms var(--ease); }
+.session .m-link { stroke-opacity: 0.14; }
+.session .m-link.used { stroke-opacity: 0.8; }
 .m-node { cursor: pointer; outline: none; }
 .m-hit { fill: transparent; }
-.m-mark { fill: #b9b9be; stroke: var(--card); stroke-width: 2; }
-.m-mark.open { fill: var(--card); stroke: #b9b9be; stroke-width: 1.5; }
-.m-node.project .m-mark { fill: var(--text); }
-.m-node text { font-size: 12px; fill: var(--text-2); text-anchor: middle; paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
-.m-node.project text { fill: var(--text); font-weight: 500; }
+.m-mark { fill: var(--kind); stroke: var(--card); stroke-width: 2; }
+.m-mark.open { fill: var(--card); stroke: var(--kind); stroke-width: 1.5; }
+.m-node text { font-size: 12px; fill: #cfcfd3; text-anchor: middle; paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
+.m-node text.left { text-anchor: end; }
+.m-node text.right { text-anchor: start; }
+.m-node .m-date { fill: var(--muted); font-size: 11px; }
+.m-node.project text { fill: var(--text); font-size: 13px; font-weight: 500; }
 .m-node.stale .m-mark { opacity: 0.5; }
 .m-ring { fill: none; stroke: var(--text); stroke-width: 1.5; }
 
 /* with a session chosen: what it used stands out */
-.session .m-node:not(.read, .changed) .m-mark { fill: #55555a; }
-.session .m-node:not(.read, .changed) .m-mark.open { fill: var(--card); stroke: #55555a; }
+.session .m-node:not(.read, .changed) .m-mark { opacity: 0.4; }
 .session .m-node:not(.read, .changed) text { fill: var(--muted); }
-.session .m-node:is(.read, .changed) .m-mark:not(.open) { fill: var(--text); }
-.session .m-node:is(.read, .changed) .m-mark.open { stroke: var(--text); }
 .session .m-node:is(.read, .changed) text { fill: var(--text); }
 
 /* pointing at a note: its neighbors stay, the rest steps back */
 .m-node { transition: opacity 140ms var(--ease); }
-.m-links line { transition: stroke-opacity 140ms var(--ease); }
 .lit .m-node:not(.near) { opacity: 0.3; }
-.lit .m-links line { stroke-opacity: 0.06; }
-.lit .m-links line.near { stroke-opacity: 0.6; }
-.m-node:focus-visible .m-hit, .m-node.sel .m-hit { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.lit .m-links .m-link { stroke-opacity: 0.08; }
+.lit .m-links .m-link.near { stroke-opacity: 1; }
+.m-node:hover .m-hit { fill: rgba(237, 237, 237, 0.05); }
+.m-node:focus-visible .m-hit, .m-node.sel .m-hit { fill: rgba(237, 237, 237, 0.07); stroke: var(--text-2); stroke-width: 1; }
 
 .m-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-size: 12px; color: var(--text-2); }
 .m-legend span { display: inline-flex; align-items: center; gap: 8px; }
 .m-legend svg { width: 16px; height: 16px; overflow: visible; flex: none; }
 .m-legend .m-mark { stroke: var(--bg); }
-.m-legend .m-mark.open { fill: none; stroke: #b9b9be; }
-.m-legend .dim .m-mark { fill: #55555a; }
-.m-legend .lit-key .m-mark { fill: var(--text); }
+.m-legend .m-mark.open { fill: none; stroke: var(--kind); }
+.m-legend .dim .m-mark { opacity: 0.4; }
 
 .m-note { display: flex; flex-direction: column; min-width: 0; max-height: 340px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .page .m-note { max-height: max(420px, calc(100vh - 290px)); }
 .m-note h3 { font-size: 15px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.m-kind::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 2px; background: var(--kind); }
 .m-kind { margin: 4px 0 12px; font-size: 12px; color: var(--muted); }
 .m-text { flex: 1; min-height: 0; overflow-y: auto; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; user-select: text; }
 .m-text > * + * { margin-top: 8px; }
@@ -70,4 +78,4 @@
 .m-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
 @media (max-width: 1100px) { .m-body.open { grid-template-columns: minmax(0, 1fr); } }
-@media (prefers-reduced-motion: reduce) { .m-node, .m-links line { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .m-node, .m-link { transition: none; } }

@@ -7,7 +7,7 @@ const fsp = fs.promises;
 const os = require('os');
 const path = require('path');
 
-const MAX_NOTES = 3000, MAX_BYTES = 512 * 1024, MAX_ENTRIES = 40;   // newest entries of each list in a project's graph
+const MAX_NOTES = 3000, MAX_BYTES = 512 * 1024, MAX_ENTRIES = 24;   // newest entries of each list in a project's graph
 const FEW = 30;                // a vault this small shows its entries on the page of all projects too
 const SKIP_DIRS = new Set(['templates', '_scripts', 'node_modules']);
 const SKIP_FILES = new Set(['agents.md', 'claude.md', 'gemini.md', 'readme.md']);   // rules for agents, not memories
@@ -160,7 +160,7 @@ class Vault {
 
     for (const n of this.notes) {
       if (!same(n)) continue;
-      if (project && n.kind === 'home') continue;
+      if (n.kind === 'home') continue;     // an index: it links to everything and says nothing
       addNote(n);
       if (open && n.entries.length) {
         const shown = n.entries.map((e, i) => ({ ...e, id: n.rel + '#' + i })).sort((a, b) => (used.has(b.id) - used.has(a.id)) || b.date.localeCompare(a.date)).slice(0, MAX_ENTRIES);

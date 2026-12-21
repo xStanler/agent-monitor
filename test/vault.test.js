@@ -41,12 +41,12 @@ test('finds the vault: Settings, then the start-up hook, then Obsidian', () => {
 });
 test('the whole vault: one node per note, without rules and templates', async () => {
   const v = await new Vault().load(root), g = v.graph({ few: 0 });
-  assert.deepEqual(titles(g), ['home Home', 'lesson Lonely', 'lesson Quotes in PowerShell', 'lesson SQLite locks on Windows', 'project blog', 'project shop']);
-  assert.deepEqual(linked(g), ['Home + SQLite locks on Windows', 'Home + shop', 'Quotes in PowerShell + shop', 'SQLite locks on Windows + shop']);
+  assert.deepEqual(titles(g), ['lesson Lonely', 'lesson Quotes in PowerShell', 'lesson SQLite locks on Windows', 'project blog', 'project shop']);
+  assert.deepEqual(linked(g), ['Quotes in PowerShell + shop', 'SQLite locks on Windows + shop']);
 });
 test('a small vault shows its entries among all projects', async () => {
   const v = await new Vault().load(root), t = titles(v.graph());
-  assert.equal(t.length, 10);
+  assert.equal(t.length, 9);
   assert.ok(t.includes('decision Use SQLite'));
 });
 test('one project: its entries, and notes linked from or to it', async () => {
