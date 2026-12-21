@@ -97,7 +97,7 @@ not show permission prompts yet. The agents under Others have not been run one b
 - **An agent**: what it is doing and its recent activity. For Claude Code also context, tokens and a live graph of its subagents
   and the subagents they start. One that is sent back to work after finishing, as in a loop, shows which round it is in.
 - **Memory**: if your agents keep notes in an Obsidian vault, the notes and their links as a graph, for all projects or one. Pick a session
-  to see which notes it read or changed (Claude Code only). An agent's page shows the same for its project. Decisions, log entries and lessons
+  to see which notes it read or changed (Claude Code only). An agent's page shows only the notes it used. Decisions, log entries and lessons
   each have their own color. Click a note to read it or
   open it in Obsidian. The vault is found by itself, or choose its folder in Settings. Projects are folders in `Projects/` with an
   `Overview.md`, whose `repo:` line says which code folder they belong to.
