@@ -3,7 +3,7 @@ const { app, BrowserWindow, screen, ipcMain, Tray, Menu, Notification, nativeIma
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { Collector } = require('./collector');
+const { Collector, CLAUDE_DIR } = require('./collector');
 const { readLimits, readStatuslineSnapshot } = require('./limits');
 const { ApprovalServer } = require('./approvals');
 const { focusTerminal } = require('./focus-terminal');
@@ -21,6 +21,7 @@ const APP_DIR = path.join(__dirname, '..');
 const { sendInput } = require('./send-input');
 const { History } = require('./history');
 const { BurnMeter } = require('./burn');
+const { Vault, findVault } = require('./vault');
 const { createNotifier, NOTIFY_DEFAULTS } = require('./notify');
 const { resolve: resolveAccent } = require('./accent');
 
@@ -44,6 +45,7 @@ const DEFAULTS = {
   ...NOTIFY_DEFAULTS,
   terminal: '',            // for new sessions on macOS and Linux; '' picks the preferred one
   otherAgents: '',         // commands of agents the app doesn't know, separated by commas
+  vaultPath: '',           // memory vault; '' finds the one agents are set up with
   accent: 'orange',        // a name from accent.js or a color like '#4cc38a'
   openAtLogin: true,       // start with Windows, with only the floating window and tray icon
   approvalsEnabled: true,  // answer permission prompts from this app
@@ -584,6 +586,36 @@ ipcMain.handle('detail:get', (_e, sessionId, agentId) => {
     if (!agentId) d.context = s.context;
   }
   return d;
+});
+// The memory vault as a graph: { sid } for a session's page, { page, project, sid } for the Memory page.
+const vault = new Vault();
+const vaultRoot = () => findVault({ chosen: settings.vaultPath, claudeDir: CLAUDE_DIR });
+ipcMain.handle('memory:get', async (_e, { sid, project, page } = {}) => {
+  const root = vaultRoot();
+  await vault.load(root);
+  if (!root) return { root: null, missing: settings.vaultPath || '' };
+  const live = lastState?.sessions || [];
+  const used = sid ? vault.usedBy(collector.touched(sid)) : new Map();
+  const own = page ? project || null : vault.projectFor(live.find((x) => x.id === sid)?.cwd);
+  const titles = new Map((history.get()?.sessions || []).map((s) => [s.sessionId, s.title]));
+  const sessions = !page ? [] : [...new Set([...live.map((x) => x.id), ...collector.mainFiles.keys()])]
+    .filter((id) => vault.usedBy(collector.touched(id)).size)
+    .map((id) => { const s = live.find((x) => x.id === id); return { id, name: s?.name || titles.get(id) || id.slice(0, 8), live: !!s }; });
+  const g = page || own || used.size ? vault.graph({ project: own, used }) : { nodes: [], links: [], older: 0 };
+  const count = (how) => g.nodes.filter((n) => n.used === how).length;
+  return { root, project: own, projects: vault.projects(), sessions, notes: vault.notes.length, read: count('read'), changed: count('changed'), ...g };
+});
+ipcMain.handle('memory:note', (_e, id) => vault.text(id));
+ipcMain.handle('memory:open', async (_e, id) => {
+  const n = vault.text(id);           // only notes of the vault, never a path from the page
+  if (!n) return false;
+  const file = path.join(vault.root, n.file);
+  try { await shell.openExternal('obsidian://open?path=' + encodeURIComponent(file)); } catch { shell.showItemInFolder(file); }
+  return true;
+});
+ipcMain.handle('memory:browse', async () => {
+  const r = await dialog.showOpenDialog(mainWin, { title: 'Memory vault', defaultPath: vaultRoot() || undefined, properties: ['openDirectory'] });
+  return r.canceled ? null : r.filePaths[0];
 });
 ipcMain.on('dock:height', (_e, h) => {
   const nh = Math.max(60, Math.ceil(Number(h) || 0));

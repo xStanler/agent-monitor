@@ -32,6 +32,10 @@ contextBridge.exposeInMainWorld('dock', {
   startSession: (cwd, prompt, agent) => ipcRenderer.invoke('session:start', cwd, prompt, agent),
   agents: () => ipcRenderer.invoke('session:agents'),
   onSessionForm: on('session:form'),
+  getMemory: (scope) => ipcRenderer.invoke('memory:get', scope),
+  memoryNote: (id) => ipcRenderer.invoke('memory:note', id),
+  openMemory: (id) => ipcRenderer.invoke('memory:open', id),
+  browseVault: () => ipcRenderer.invoke('memory:browse'),
   onHistory: on('history'),
   getHistory: () => ipcRenderer.invoke('history:get'),
 });

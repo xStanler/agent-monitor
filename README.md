@@ -96,6 +96,10 @@ not show permission prompts yet. The agents under Others have not been run one b
 - **Home**: today's usage, a chart with the tokens used each day, and all-time totals by project, model, session and tool. This counts Claude Code only.
 - **An agent**: what it is doing and its recent activity. For Claude Code also context, tokens and a live graph of its subagents
   and the subagents they start. One that is sent back to work after finishing, as in a loop, shows which round it is in.
+- **Memory**: if your agents keep notes in an Obsidian vault, the notes and their links as a graph, for all projects or one. Pick a session
+  to see which notes it read or changed (Claude Code only). An agent's page shows the same for its project. Click a note to read it or
+  open it in Obsidian. The vault is found by itself, or choose its folder in Settings. Projects are folders in `Projects/` with an
+  `Overview.md`, whose `repo:` line says which code folder they belong to.
 - **New session**: pick an agent and a folder, and it opens in your own terminal. Claude Code, Codex, Gemini CLI, Copilot CLI,
   OpenCode and Qwen Code can also start with a first message. Windows uses Windows Terminal with its default profile. macOS and Linux
   use Ghostty if installed, or the terminal you pick in Settings.
@@ -133,7 +137,8 @@ macOS and Linux support is new and has had little testing. Please
 ## Privacy and what it changes
 
 The app sends nothing over the internet. It has no account and no tracking. It reads Claude Code's session files in `~/.claude` (or
-`CLAUDE_CONFIG_DIR`) and the list of running programs. Connected agents report to it through a local connection that needs a secret token.
+`CLAUDE_CONFIG_DIR`) and the list of running programs. If you have a memory vault,
+it reads the notes in it and never changes them. Connected agents report to it through a local connection that needs a secret token.
 
 Nothing is allowed or denied without your click. If the app isn't running, or you don't answer within 90 seconds (Settings), the
 agent shows its own prompt. OpenCode shows its prompt right away, and the first answer counts.

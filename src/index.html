@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="answer.css">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="graph.css">
+  <link rel="stylesheet" href="memory.css">
 </head>
 <body>
   <header id="top">
@@ -115,6 +116,13 @@
         <div id="agent-list"></div>
       </section>
       <section>
+        <h3>Memory</h3>
+        <label>Folder of your Obsidian vault
+          <input type="text" name="vaultPath" spellcheck="false" placeholder="Found automatically">
+        </label>
+        <button id="vault-browse" class="btn" type="button">Choose folder</button>
+      </section>
+      <section>
         <h3>Permission prompts</h3>
         <label class="check"><input type="checkbox" name="approvalsEnabled"> Answer prompts from this app</label>
         <label>Wait for an answer here, seconds
@@ -148,6 +156,7 @@
   <script src="ui-common.js"></script>
   <script src="answer.js"></script>
   <script src="graph.js"></script>
+  <script src="memory.js"></script>
   <script src="app.js"></script>
   <script src="new-form.js"></script>
   <script src="connect.js"></script>

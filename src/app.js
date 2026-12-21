@@ -13,6 +13,7 @@ let history = null;
 let sel = null;                    // { sid, aid|null }
 const openFinished = new Set();    // sessions whose finished subagents are expanded
 let taskOpen = false;
+let memoryPage = false;            // the Memory page is open instead of Home
 let flashId = null, flashUntil = 0;
 
 const NEEDS = new Set(['permission', 'question', 'input', 'asked']);
@@ -91,7 +92,8 @@ function subNode(s, a, depth = 1) {
 }
 function renderTree() {
   const scroll = treeEl.scrollTop;
-  setHtml(treeEl, `<button class="node home${sel ? '' : ' sel'}" data-home type="button">Home</button>` + (state.sessions.length
+  setHtml(treeEl, `<button class="node home first${sel || memoryPage ? '' : ' sel'}" data-home type="button">Home</button>
+    <button class="node home${memoryPage ? ' sel' : ''}" data-memory type="button">Memory</button>` + (state.sessions.length
     ? state.sessions.map(sessionNode).join('')
     : '<div class="empty-tree">No agents are running. Start one in a terminal, or press New session.</div>'));
   for (const i of treeEl.querySelectorAll('.bar i[data-w]')) i.style.width = i.dataset.w + '%';
@@ -108,6 +110,7 @@ treeEl.addEventListener('click', (e) => {
     return;
   }
   if (e.target.closest('[data-home]')) { goHome(); return; }
+  if (e.target.closest('[data-memory]')) { goMemory(); return; }
   const n = e.target.closest('.node');
   if (!n) return;
   const next = { sid: n.dataset.sid, aid: n.dataset.aid || null };
@@ -120,6 +123,7 @@ treeEl.addEventListener('click', (e) => {
 
 function select(sid, aid) {
   sel = { sid, aid: aid || null };
+  memoryPage = false;
   taskOpen = false;
   detail = null;
   detailEl.scrollTop = 0;
@@ -135,6 +139,7 @@ treeEl.addEventListener('contextmenu', (e) => {
 
 function goHome() {
   sel = null;
+  memoryPage = false;
   detail = null;
   detailEl.scrollTop = 0;
   renderTree();
@@ -157,11 +162,13 @@ async function refreshDetail() {
 
 function renderDetail() {
   const scroll = detailEl.scrollTop;
-  const page = !sel ? [overviewHtml(), '']
+  const page = memoryPage ? ['', '']
+    : !sel ? [overviewHtml(), '']
     : detail ? detailHtml(detail)
     : [sessionGone() ? '<p class="ov-sub">This agent is no longer running</p>' : '', ''];
   window.Answer.draw(topEl, page[0]);
   renderGraph();
+  renderMemory();
   window.Answer.draw(bottomEl, page[1]);
   for (const i of detailEl.querySelectorAll('[data-w]')) i.style.width = i.dataset.w + '%';
   for (const i of detailEl.querySelectorAll('[data-h]')) i.style.height = i.dataset.h + '%';
@@ -176,7 +183,10 @@ const bottomEl = document.createElement('div');
 graphSec.className = 'block';
 graphSec.hidden = true;
 graphSec.innerHTML = '<h2>Working now</h2><div></div><p class="ov-sub">No subagents running</p>';
-detailEl.replaceChildren(topEl, graphSec, bottomEl);
+const memSec = document.createElement('section');
+memSec.className = 'block memory';
+memSec.hidden = true;
+detailEl.replaceChildren(topEl, graphSec, memSec, bottomEl);
 const [, graphEl, noSubs] = graphSec.children;
 const graph = window.AgentGraph.create(graphEl, { onSelect: ({ sid, aid }) => select(sid, aid) });
 function renderGraph() {
@@ -189,6 +199,115 @@ function renderGraph() {
   noSubs.hidden = any;
   if (any) graph.update({ ...state, sessions: [s] }, sel);
 }
+// ---------- memory vault ----------
+// One graph, used by the Memory page and by the page of a session.
+memSec.innerHTML = `<div class="m-head"><h2>Memory</h2><span class="m-sum"></span><button class="btn m-more" type="button">Open memory</button></div>
+  <div class="m-pickers"><label>Project <select class="m-project"></select></label><label>Used by <select class="m-session"></select></label></div>
+  <div class="m-body"><div class="m-host"></div><aside class="m-note" hidden></aside></div><div class="m-legend"></div>`;
+const mem = (c) => memSec.querySelector('.' + c);
+const mGraph = window.Memory.create(mem('m-host'), { onPick: pickNote });
+let mScope = '', mPicture = '', mData = null, mNote = null, mProject = '', mSession = '', mAt = 0, mBusy = false;
+function goMemory(project = '', sid = '') {
+  sel = null;
+  detail = null;
+  memoryPage = true;
+  mProject = project;
+  mSession = sid;
+  detailEl.scrollTop = 0;
+  renderTree();
+  renderDetail();
+}
+function renderMemory() {
+  const s = !memoryPage && sel && !sel.aid && detail && state?.sessions.find((x) => x.id === sel.sid);
+  const scope = memoryPage ? JSON.stringify([mProject, mSession]) : s && !s.remote ? s.id : '';
+  if (scope !== mScope) {
+    const picture = memoryPage ? 'page ' + mProject : scope;    // the same notes keep their places when only the session changes
+    if (picture !== mPicture) { mGraph.reset(); mData = null; closeNote(); }
+    mPicture = picture;
+    mScope = scope;
+    mAt = 0;
+  }
+  memSec.classList.toggle('page', memoryPage);
+  if (!scope) { memSec.hidden = true; return; }
+  if (Date.now() - mAt > 4000 && !mBusy) {
+    mBusy = true;
+    mAt = Date.now();
+    api.getMemory(memoryPage ? { page: true, project: mProject, sid: mSession } : { sid: s.id })
+      .then((d) => { if (mScope === scope) { mData = d; paintMemory(); } }, () => { })
+      .finally(() => { mBusy = false; if (mScope !== scope) renderMemory(); });
+  }
+  paintMemory();
+}
+function paintMemory() {
+  const d = mData;
+  memSec.hidden = !d || (!memoryPage && !d.root);
+  if (memSec.hidden) return;
+  const sid = memoryPage ? mSession : sel?.sid;
+  const used = d.read || d.changed ? `${d.read} read and ${d.changed} changed by this session` : '';
+  const older = d.older ? `${count(d.older)} older ${d.older === 1 ? 'entry' : 'entries'} not shown` : '';
+  mem('m-sum').textContent = !d.root ? (d.missing ? `The folder ${d.missing} was not found. Choose another in Settings.` : 'No memory vault was found. Choose its folder in Settings.')
+    : (memoryPage ? [`${plural(d.notes, 'note')} in ${plural(d.projects.length, 'project')}`, sid ? used || 'this session used none' : '', older, d.root]
+      : [d.project || 'No project in the vault covers this folder', used, older]).filter(Boolean).join(' · ');
+  mem('m-more').hidden = memoryPage;
+  mem('m-pickers').hidden = !memoryPage || !d.root;
+  const some = !!d.nodes?.length;
+  mem('m-body').hidden = mem('m-legend').hidden = !some;
+  if (memoryPage && d.root) {
+    window.UI.setHtml(mem('m-project'), '<option value="">All projects</option>' + d.projects.map((p) => `<option>${esc(p.name)}</option>`).join(''));
+    window.UI.setHtml(mem('m-session'), '<option value="">Any session</option>' + d.sessions.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.live ? '' : ' (ended)'}</option>`).join(''));
+    mem('m-project').value = mProject;
+    mem('m-session').value = mSession;
+  }
+  if (!some) return;
+  mGraph.draw(d, !!used);
+  const kinds = Object.keys(window.Memory.KINDS).filter((k) => d.nodes.some((n) => n.kind === k));
+  window.UI.setHtml(mem('m-legend'), kinds.map((k) => `<span data-kind="${k}">${window.Memory.KINDS[k]}</span>`).join('') +
+    (used ? '<span class="lit-key" data-kind="log">Read by this session</span><span class="lit-key" data-kind="log" data-ring>Changed by it</span><span class="dim" data-kind="log">Not used</span>' : ''));
+  for (const x of mem('m-legend').querySelectorAll('[data-kind]')) if (!x.querySelector('svg')) {
+    const v = window.Memory.svg('svg', { viewBox: '-8 -8 16 16', 'aria-hidden': 'true' });
+    window.Memory.shape({ kind: x.dataset.kind }, v, x.dataset.kind === 'project' ? 7 : 4);
+    if ('ring' in x.dataset) window.Memory.svg('circle', { class: 'm-ring', r: 8 }, v);
+    x.prepend(v);
+  }
+}
+function closeNote() {
+  mNote = null;
+  mem('m-note').hidden = true;
+  mem('m-body').classList.remove('open');
+  mGraph.mark(null);
+}
+async function pickNote(id) {
+  if (!id || id === mNote) { closeNote(); return; }
+  mNote = id;
+  const n = await api.memoryNote(id);
+  if (mNote !== id) return;
+  if (!n) { closeNote(); return; }
+  const used = mData?.nodes.find((x) => x.id === id)?.used;
+  const date = /^\d{4}-\d{2}-\d{2}/.exec(n.date)?.[0];
+  const about = [window.Memory.KINDS[n.kind], n.kind !== 'project' && n.project, date && dateFmt(dayTs(date), { day: 'numeric', month: 'short', year: 'numeric' }), used && `${used} by this session`];
+  mem('m-note').innerHTML = `<h3>${esc(n.title)}</h3><div class="m-kind">${esc(about.filter(Boolean).join(' · '))}</div>
+    <div class="m-text">${window.Memory.noteHtml(n.text) || '<p>This note is empty</p>'}</div>
+    <div class="m-acts"><button class="btn" data-open type="button">Open in Obsidian</button>${memoryPage && n.kind === 'project' && n.project !== mProject ? '<button class="btn" data-enter type="button">Show only this project</button>' : ''}<button class="btn ghost" data-close type="button">Close</button></div>`;
+  mem('m-note').dataset.project = n.project;
+  mem('m-note').hidden = false;
+  mem('m-body').classList.add('open');
+  mGraph.mark(id);
+}
+memSec.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.classList.contains('m-more')) goMemory(mData?.project || '', sel?.sid || '');
+  else if ('open' in b.dataset) api.openMemory(mNote);
+  else if ('enter' in b.dataset) { mProject = mem('m-note').dataset.project; renderMemory(); }
+  else if ('close' in b.dataset) closeNote();
+});
+mem('m-project').addEventListener('change', (e) => { mProject = e.target.value; renderMemory(); });
+mem('m-session').addEventListener('change', (e) => { mSession = e.target.value; closeNote(); renderMemory(); });
+$('vault-browse').addEventListener('click', async () => {
+  const folder = await api.browseVault();
+  if (folder) api.setSettings({ vaultPath: folder }).then((s) => { fillSettings(s); mAt = 0; });
+});
+
 function sessionGone() { return state && sel && !state.sessions.some((s) => s.id === sel.sid); }
 
 function nowBlock(d) {
@@ -366,6 +485,7 @@ function allTimeHtml(h) {
 
 // ---------- focus from the floating window ----------
 function focusSession(id) {
+  memoryPage = false;
   sel = { sid: id, aid: null };
   detail = null;
   flashId = id;
@@ -423,7 +543,8 @@ $('btn-close').addEventListener('click', () => { drawer.hidden = true; });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!drawer.hidden) drawer.hidden = true;
-  else if (sel) goHome();
+  else if (mNote) closeNote();
+  else if (sel || memoryPage) goHome();
 });
 
 // ---------- wiring ----------

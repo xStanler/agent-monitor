@@ -84,6 +84,7 @@ class Transcript {
     this.mtime = 0;
     this.ended = false;       // last assistant message ended its turn (subagent finished)
     this.doneToolUses = new Map(); // Agent tool_use id -> when its background task completed
+    this.memory = { files: new Map(), commands: new Map(), started: new Set() };   // Markdown it opened, see vault.js
     this.wokenTs = 0;         // a subagent that had finished was given more work at this time
     this.rounds = 1;          // how many times it was given work
     this.events = [];         // recent activity for the detail view (bounded)
@@ -131,6 +132,10 @@ class Transcript {
         const at = Date.parse(/"timestamp":"([^"]+)"/.exec(line)?.[1]) || 0;
         for (const m of line.matchAll(TASK_DONE_RE)) if (first || !this.doneToolUses.has(m[1])) this.doneToolUses.set(m[1], at);
       }
+      if (line.includes('"hook_success"') && line.includes('# Agent memory vault: ')) {
+        try { const a = JSON.parse(line).attachment; if (a?.type === 'hook_success') this.memory.started.add(String(a.content || a.stdout || '').slice(0, 40000)); } catch { /* cut off */ }
+        continue;
+      }
       if (!line.includes('"assistant"') && !line.includes('"user"')) continue;
       let d;
       try { d = JSON.parse(line); } catch { continue; }
@@ -162,6 +167,7 @@ class Transcript {
         for (const b of m.content) {
           if (b && b.type === 'tool_use') {
             const detail = summarizeTool(b.name, b.input);
+            this.noteMemory(b.input);
             this.pending.set(b.id, { name: b.name, detail, ts });
             this.pushEvent({ kind: 'tool', id: b.id, name: b.name, detail, ts, endTs: 0, error: false });
           } else if (b && b.type === 'text' && b.text && b.text.trim()) {
@@ -201,6 +207,23 @@ class Transcript {
         }
         if (text && !hasResult && !d.isMeta) { this.pending.clear(); notePrompt(text); }
       }
+    }
+  }
+
+  // Which Markdown files a tool call opened. Whether they are in the vault is decided later, in vault.js.
+  noteMemory(input) {
+    if (!input || typeof input !== 'object') return;
+    const { files, commands } = this.memory;
+    const file = input.file_path;
+    if (typeof file === 'string' && /\.md$/i.test(file) && files.size < 2000) {
+      const text = [input.content, input.new_string, ...(Array.isArray(input.edits) ? input.edits.map((e) => e?.new_string) : [])].filter((x) => typeof x === 'string').join('\n');
+      const changed = typeof input.content === 'string' || typeof input.new_string === 'string' || Array.isArray(input.edits);
+      const heads = [...text.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim()).slice(0, 60);
+      files.set(file + (changed ? '\n' + (heads.join('\n') || text.slice(0, 160)) : ''), { path: file, changed, heads, snippet: text.trim().slice(0, 160) });
+    }
+    if (typeof input.command === 'string' && /\.md\b/i.test(input.command) && commands.size < 1000) {
+      const paths = (input.command.slice(0, 20000).match(/"[^"\n]+"|'[^'\n]+'|[^\s"'`;|&<>()]+/g) || []).map((p) => p.replace(/^["']|["']$/g, '')).filter((p) => /[\\/]|\.md$/i.test(p) && p.length < 300);
+      commands.set(paths.join('\n'), paths);
     }
   }
 
@@ -354,6 +377,14 @@ class Collector {
       events,
       now,
     };
+  }
+
+  /** What a session and its subagents opened, for Vault.usedBy(). Null when its transcript isn't known. */
+  touched(sessionId) {
+    const files = [this.mainFiles.get(sessionId), ...(this.subFiles.get(sessionId) || []).map((x) => x.file)];
+    const all = files.map((f) => this.transcripts.get(f)?.memory).filter(Boolean);
+    if (!all.length) return null;
+    return { files: all.flatMap((m) => [...m.files.values()]), commands: all.flatMap((m) => [...m.commands.values()]), started: all.flatMap((m) => [...m.started]) };
   }
 
   contextOf(t, settings) {

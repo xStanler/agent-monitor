@@ -1,0 +1,73 @@
+/* The memory vault as a graph (memory.js) */
+.memory [hidden], .memory[hidden] { display: none !important; }
+.m-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
+.memory .m-head h2 { margin: 0; }
+.memory.page .m-head { display: block; margin-bottom: 20px; }
+.memory.page .m-head h2 { font-size: 22px; line-height: 28px; color: var(--text); margin-bottom: 4px; }
+.m-sum { color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
+.m-more { margin-left: auto; }
+.m-pickers { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 16px; font-size: 13px; color: var(--text-2); }
+.m-pickers label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.m-pickers select { height: 32px; max-width: 280px; padding: 0 8px; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; }
+.m-pickers select:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+
+.m-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.m-body.open { grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); }
+.m-graph { position: relative; height: 340px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.page .m-graph { height: max(420px, calc(100vh - 290px)); }
+.m-graph > svg { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
+.m-graph > svg.dragging { cursor: grabbing; }
+.m-tools { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; }
+.m-tools .btn { height: 28px; min-width: 28px; padding: 0 8px; font-size: 12px; }
+
+.m-links line { stroke: var(--text); stroke-opacity: 0.16; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.m-links line.used { stroke-opacity: 0.4; }
+.m-node { cursor: pointer; outline: none; }
+.m-hit { fill: transparent; }
+.m-mark { fill: #b9b9be; stroke: var(--card); stroke-width: 2; }
+.m-mark.open { fill: var(--card); stroke: #b9b9be; stroke-width: 1.5; }
+.m-node.project .m-mark { fill: var(--text); }
+.m-node text { font-size: 12px; fill: var(--text-2); text-anchor: middle; paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
+.m-node.project text { fill: var(--text); font-weight: 500; }
+.m-node.stale .m-mark { opacity: 0.5; }
+.m-ring { fill: none; stroke: var(--text); stroke-width: 1.5; }
+
+/* with a session chosen: what it used stands out */
+.session .m-node:not(.read, .changed) .m-mark { fill: #55555a; }
+.session .m-node:not(.read, .changed) .m-mark.open { fill: var(--card); stroke: #55555a; }
+.session .m-node:not(.read, .changed) text { fill: var(--muted); }
+.session .m-node:is(.read, .changed) .m-mark:not(.open) { fill: var(--text); }
+.session .m-node:is(.read, .changed) .m-mark.open { stroke: var(--text); }
+.session .m-node:is(.read, .changed) text { fill: var(--text); }
+
+/* pointing at a note: its neighbors stay, the rest steps back */
+.m-node { transition: opacity 140ms var(--ease); }
+.m-links line { transition: stroke-opacity 140ms var(--ease); }
+.lit .m-node:not(.near) { opacity: 0.3; }
+.lit .m-links line { stroke-opacity: 0.06; }
+.lit .m-links line.near { stroke-opacity: 0.6; }
+.m-node:focus-visible .m-hit, .m-node.sel .m-hit { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 3 3; }
+
+.m-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-size: 12px; color: var(--text-2); }
+.m-legend span { display: inline-flex; align-items: center; gap: 8px; }
+.m-legend svg { width: 16px; height: 16px; overflow: visible; flex: none; }
+.m-legend .m-mark { stroke: var(--bg); }
+.m-legend .m-mark.open { fill: none; stroke: #b9b9be; }
+.m-legend .dim .m-mark { fill: #55555a; }
+.m-legend .lit-key .m-mark { fill: var(--text); }
+
+.m-note { display: flex; flex-direction: column; min-width: 0; max-height: 340px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.page .m-note { max-height: max(420px, calc(100vh - 290px)); }
+.m-note h3 { font-size: 15px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.m-kind { margin: 4px 0 12px; font-size: 12px; color: var(--muted); }
+.m-text { flex: 1; min-height: 0; overflow-y: auto; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; user-select: text; }
+.m-text > * + * { margin-top: 8px; }
+.m-text ul { padding-left: 16px; }
+.m-text li + li { margin-top: 4px; }
+.m-text b, .m-text h4 { font-weight: 500; color: var(--text); font-size: 13px; }
+.m-text code, .m-text pre { font: 12px/18px var(--mono); color: var(--text); }
+.m-text pre { white-space: pre-wrap; padding: 8px; background: var(--raised); border-radius: 6px; }
+.m-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+@media (max-width: 1100px) { .m-body.open { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .m-node, .m-links line { transition: none; } }
