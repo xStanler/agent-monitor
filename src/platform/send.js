@@ -78,10 +78,15 @@ function cwdOf(file) {
 }
 
 /** Whether another live session has the same working directory. */
+const jobOf = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).jobId || null; } catch { return null; } };
 function sharesFolder(file, cwd) {
   const dir = path.dirname(file);
   return fs.readdirSync(dir).some((f) => {
-    if (!/^\d+\.json$/.test(f) || f === path.basename(file) || cwdOf(path.join(dir, f)) !== cwd) return false;
+    if (!/^\d+\.json$/.test(f) || f === path.basename(file)) return false;
+    const other = path.join(dir, f);
+    // A background session (jobId) has no terminal of its own. One you attach to is a second terminal in the
+    // folder, which the terminal list itself shows.
+    if (cwdOf(other) !== cwd || jobOf(other)) return false;
     try { process.kill(parseInt(f, 10), 0); return true; } catch (e) { return e.code === 'EPERM'; }
   });
 }
