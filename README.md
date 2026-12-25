@@ -94,7 +94,10 @@ not show permission prompts yet. The agents under Others have not been run one b
 
 ### Main window
 
-- **Home**: today's usage, a chart with the tokens used each day, and all-time totals by project, model, session and tool. This counts Claude Code only.
+- **Home**: today's usage, charts with the tokens used each day of the last 30 and each month of all time, and all-time totals by project, model, session and tool. This counts Claude Code only.
+  It adds your cloud sessions' tokens (each on the day it was last active), and the plan limits come from your Claude account,
+  falling back to the status line. To count your other computers, choose the same synced folder (Dropbox, OneDrive, iCloud Drive)
+  in Settings on each. Projects, sessions and tools stay per computer.
 - **An agent**: what it is doing and its recent activity. For Claude Code also context, tokens and a live tree of its subagents
   and the subagents they start. Background sessions (`claude --bg`) are listed under the session with a terminal in the same repository, worktrees included, behind a ☰ button, in the floating window too. A reply to an idle one is sent through `claude attach` (macOS, Linux). That session's page draws them in one tree, left to right: the session, its background sessions, and the subagents of each. A card that can be answered has a Reply button; permission prompts and questions show at once. One that is sent back to work after finishing, as in a loop, shows which round it is in.
 - **Memory**: if your agents keep notes in an Obsidian vault, the notes and their links as a graph, for all projects or one. Pick a session
@@ -138,7 +141,11 @@ macOS and Linux support is new and has had little testing. Please
 
 ## Privacy and what it changes
 
-The app sends nothing over the internet. It has no account and no tracking. It reads Claude Code's session files in `~/.claude` (or
+The app has no account and no tracking. Its only internet requests go to Anthropic, with the sign-in Claude Code keeps: the list of
+cloud sessions and your plan limits. Both are on by default and can be turned off in Settings. It writes to a synced folder only
+if you choose one: token and activity counts, model names, the computer's name and system.
+
+It reads Claude Code's session files in `~/.claude` (or
 `CLAUDE_CONFIG_DIR`) and the list of running programs. If you have a memory vault,
 it reads the notes in it and never changes them. Connected agents report to it through a local connection that needs a secret token.
 

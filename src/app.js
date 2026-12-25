@@ -44,21 +44,28 @@ function renderTop() {
     `<b class="num">${c.sessions}</b> agents · <b class="num">${c.working}</b> working` +
     (c.subagents ? ` · <b class="num">${c.subagents}</b> subagents` : '') +
     (c.needsYou ? ` · <b class="num need">${c.needsYou}</b> <span class="need">need you</span>` : '');
-  $('today').innerHTML = `<span class="num">${tokens(state.today.total)}</span> tokens today`;
-  $('today').title = `Input ${tokens(state.today.input)} · Output ${tokens(state.today.output)}\nCache read ${tokens(state.today.cacheRead)} · Cache write ${tokens(state.today.cacheWrite)}`;
+  const u = state.usage;
+  if (u && isCombined(u)) {
+    $('today').innerHTML = `<span class="num">${tokens(u.today.total)}</span> tokens today`;
+    $('today').title = sourceLines(u).join('\n');
+  } else {
+    $('today').innerHTML = `<span class="num">${tokens(state.today.total)}</span> tokens today`;
+    $('today').title = `On this computer\nInput ${tokens(state.today.input)} · Output ${tokens(state.today.output)}\nCache read ${tokens(state.today.cacheRead)} · Cache write ${tokens(state.today.cacheWrite)}`;
+  }
   const lim = state.limits;
   const el = $('limits');
   const parts = [];
-  if (lim?.fiveHour) parts.push(limitHtml('5h', lim.fiveHour));
-  if (lim?.sevenDay) parts.push(limitHtml('Week', lim.sevenDay));
+  const from = lim?.account ? 'From your Claude account' : 'As Claude Code last saw it on this computer';
+  if (lim?.fiveHour) parts.push(limitHtml('5h', lim.fiveHour, from));
+  if (lim?.sevenDay) parts.push(limitHtml('Week', lim.sevenDay, from));
   el.hidden = !parts.length;
   el.innerHTML = parts.join('');
   for (const i of el.querySelectorAll('i[data-w]')) i.style.width = i.dataset.w + '%';
   $('src-dir').textContent = state.claudeDir || '~/.claude';
 }
-function limitHtml(label, w) {
+function limitHtml(label, w, from) {
   const pct = Math.round(w.pct);
-  const resets = w.resetsAt ? `Resets ${new Date(w.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
+  const resets = (w.resetsAt ? `Resets ${new Date(w.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}\n` : '') + from;
   return `<span class="lim" title="${esc(resets)}">${label} <span class="mini${pct >= 85 ? ' high' : ''}"><i data-w="${pct}"></i></span><span class="num">${pct}%</span></span>`;
 }
 
@@ -460,34 +467,65 @@ const count = (n) => Number(n || 0).toLocaleString('en-US');
 const plural = (n, word) => `${count(n)} ${word}${n === 1 ? '' : 's'}`;
 const fig = (k, v, s) => `<div class="fig"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
 
+// Usage of all computers and cloud sessions (state.usage, from usage.js), or of this computer alone.
+const isCombined = (u) => !!u && u.sources.length > 1;
+const sourceName = (x, u) => (x.kind === 'here' ? u.hereLabel : x.kind === 'cloud' ? 'Cloud sessions' : x.name);
+function sourceLines(u, pick = (x) => x.today) {
+  return u.sources.map((x) => `${sourceName(x, u)} ${tokens(pick(x))}`);
+}
+function scopeText(u) {
+  // Cloud sessions alone don't mean the other computers are counted: say how to add them until one is.
+  const others = u ? u.sources.filter((x) => x.kind === 'other').length : 0;
+  const hint = !u || others ? '' : u.syncOn ? '. No other computer has written to the shared folder yet'
+    : '. To add your other computers, choose a shared folder in Settings';
+  if (!isCombined(u)) return 'Token counts are from Claude Code on this computer only' + hint;
+  const list = [u.hereLabel.replace(/^This/, 'this'), others ? plural(others, 'other computer') : '', u.sources.some((x) => x.kind === 'cloud') ? 'your cloud sessions' : ''].filter(Boolean);
+  return 'Token counts add up Claude Code on ' + list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] + hint;
+}
+function sourcesHtml(u) {
+  if (!isCombined(u)) return '';
+  const rows = u.sources.map((x) => {
+    const under = x.kind === 'other' ? (x.updatedAt ? `updated ${ago(x.updatedAt)} ago` : '') : x.kind === 'cloud' ? 'counted on the day each was last active' : 'live';
+    return `<li><span class="nm">${esc(sourceName(x, u))}${under ? `<div class="sub">${esc(under)}</div>` : ''}</span><span class="num">${tokens(x.today)}</span><span class="num">${tokens(x.days)}</span></li>`;
+  }).join('');
+  return `<section class="block"><h2>Where the tokens were used</h2><ul class="list-rows"><li class="hd"><span></span><span>Today</span><span>${u.days.length} days</span></li>${rows}</ul></section>`;
+}
+
 function overviewHtml() {
   if (!state) return '';
-  const t = state.today;
+  const u = state.usage;
+  const all = isCombined(u);
+  const t = all ? { ...u.today, cacheRead: null } : state.today;
   const burn = state.burn;
   const limitAt = burn?.tokensPerMin && burn.projectedLimitAt
     ? 'limit around ' + new Date(burn.projectedLimitAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
     : 'average of the last 15 min';
   return `<h1 class="ov-title">Today</h1>
-    <p class="ov-sub">Select an agent to see what it is doing. Token counts are from Claude Code</p>
+    <p class="ov-sub">Select an agent to see what it is doing. ${esc(scopeText(u))}</p>
     <section class="figures">
-      ${fig('Tokens', tokens(t.total), `${tokens(t.cacheRead)} of it cache reads`)}
+      ${fig('Tokens', tokens(t.total), all ? esc(sourceLines(u).join(' · ')) : `${tokens(t.cacheRead)} of it cache reads`)}
       ${fig('Output', tokens(t.output), 'written by the models')}
-      ${fig('Tokens per minute', tokens(burn?.tokensPerMin || 0), limitAt)}
+      ${fig('Tokens per minute', tokens(burn?.tokensPerMin || 0), all ? 'this computer, ' + limitAt : limitAt)}
       ${fig('Agents', state.counts.sessions, `${state.counts.working} working · ${plural(state.counts.subagents, 'subagent')}`)}
     </section>
     ${chartHtml()}
-    ${history?.allTime ? allTimeHtml(history) : '<p class="ov-sub">Reading past sessions</p>'}`;
+    ${sourcesHtml(u)}
+    ${history?.allTime ? allTimeHtml(history, all ? u.allTime : null) : '<p class="ov-sub">Reading past sessions</p>'}`;
 }
 
 function chartHtml() {
   // Live numbers for today; the history scan only runs every 30 s.
-  const days = (history?.days?.length ? history.days : state.days).map((x) => (x.key === state.today.key ? state.today : x));
+  const u = state.usage;
+  const all = isCombined(u);
+  const days = all ? u.days : (history?.days?.length ? history.days : state.days).map((x) => (x.key === state.today.key ? state.today : x));
   const max = Math.max(1, ...days.map((x) => x.total));
   const n = days.length;
   const step = n > 10 ? 5 : 1;
   const cols = days.map((x, i) => {
     const label = (n - 1 - i) % step === 0 ? dateFmt(dayTs(x.key), { day: 'numeric', month: 'short' }) : '';
-    const tip = `${dateFmt(dayTs(x.key), { weekday: 'long', day: 'numeric', month: 'long' })}\n${tokens(x.total)} tokens, ${tokens(x.output)} output`;
+    const split = all && x.parts ? '\n' + [[u.hereLabel, x.parts.here], ['Other computers', x.parts.others], ['Cloud sessions', x.parts.cloud]]
+      .filter(([, p]) => p.total).map(([n, p]) => `${n} ${tokens(p.total)}`).join(' · ') : '';
+    const tip = `${dateFmt(dayTs(x.key), { weekday: 'long', day: 'numeric', month: 'long' })}\n${tokens(x.total)} tokens, ${tokens(x.output)} output${split}`;
     const key = i === n - 1 || x.total === max;   // these keep their number when there is no room for all
     return `<div class="col${i === n - 1 ? ' today' : ''}${key ? ' key' : ''}" title="${esc(tip)}"><div class="plot">${x.total ? `<b>${tokens(x.total)}</b>` : ''}<i data-h="${x.total ? Math.max(1, (x.total / max) * 100).toFixed(1) : 0}"></i></div><span class="lb">${label}</span></div>`;
   }).join('');
@@ -495,9 +533,36 @@ function chartHtml() {
     <div class="cols${n > 10 ? ' many' : ''}">${cols}</div></section>`;
 }
 
-function allTimeHtml(h) {
-  const a = h.allTime;
-  const w = h.waits;
+// One column per month from the first one with tokens to the current one. days: { 'YYYY-MM-DD': tokens }.
+function monthsHtml(days) {
+  const sums = new Map();
+  for (const [key, t] of Object.entries(days || {})) sums.set(key.slice(0, 7), (sums.get(key.slice(0, 7)) || 0) + t);
+  if (!sums.size) return '';
+  const now = state.today.key.slice(0, 7);
+  const months = [];
+  for (let m = [...sums.keys()].sort()[0]; m <= now;) {
+    months.push({ key: m, total: sums.get(m) || 0 });
+    const [y, n] = m.split('-').map(Number);
+    m = n === 12 ? `${y + 1}-01` : `${y}-${String(n + 1).padStart(2, '0')}`;
+  }
+  const max = Math.max(1, ...months.map((x) => x.total));
+  const n = months.length, step = Math.ceil(n / 8);
+  const cols = months.map((x, i) => {
+    const ts = dayTs(x.key + '-15');
+    const label = (n - 1 - i) % step === 0 ? `${dateFmt(ts, { month: 'short' })}<br>${dateFmt(ts, { year: 'numeric' })}` : '';
+    const key = i === n - 1 || x.total === max;
+    return `<div class="col${i === n - 1 ? ' today' : ''}${key ? ' key' : ''}" title="${esc(`${dateFmt(ts, { month: 'long', year: 'numeric' })}\n${tokens(x.total)} tokens`)}"><div class="plot">${x.total ? `<b>${tokens(x.total)}</b>` : ''}<i data-h="${x.total ? Math.max(1, (x.total / max) * 100).toFixed(1) : 0}"></i></div><span class="lb">${label}</span></div>`;
+  }).join('');
+  return `<section class="chart"><div class="chart-head"><h2>Tokens per month, all time</h2><span class="num">peak ${tokens(max)}</span></div>
+    <div class="cols months${n > 10 ? ' many' : ''}">${cols}</div></section>`;
+}
+
+// combined: usage.js's all-time figures of every computer and the cloud. Projects, sessions and tools stay
+// this computer's: the shared folder only gets numbers, never folder names or titles.
+function allTimeHtml(h, combined) {
+  const a = combined || h.allTime;
+  const w = combined ? combined.waits : h.waits;
+  const here = combined ? ' on this computer' : '';
   const sub = [
     a.since ? `Since ${dateFmt(a.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : '',
     plural(a.activeDays, 'active day'),
@@ -508,20 +573,21 @@ function allTimeHtml(h) {
   const share = (x) => { const p = (x / Math.max(1, a.total)) * 100; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; };
 
   return `<h1 class="ov-title">All time</h1>
-    <p class="ov-sub" title="Counted from the Claude Code transcripts on this computer. Other agents are not included">${esc(sub)}</p>
+    <p class="ov-sub" title="${combined ? 'Counted from the Claude Code transcripts of all your computers that share a folder, and your cloud sessions' : 'Counted from the Claude Code transcripts on this computer'}. Other agents are not included">${esc(sub)}</p>
     <section class="figures">
       ${fig('Tokens', tokens(a.total), `${tokens(a.input)} input · ${tokens(a.output)} output · ${tokens(a.cacheRead)} cache reads`)}
       ${fig('Sessions', count(a.sessions), `${plural(a.prompts, 'prompt')} · ${plural(a.subagents, 'subagent')}`)}
       ${fig('Tool calls', count(a.toolCalls), `${count(a.toolErrors)} failed`)}
       ${fig('Waited on you', w.totalWaitMs ? dur(w.totalWaitMs) : '0s', w.count ? `${plural(w.count, 'time')} · longest ${dur(w.longestWaitMs)}` : 'approvals and questions')}
     </section>
+    ${monthsHtml(combined ? combined.dayTotals : h.dayTotals)}
     <div class="split">
-      ${list('Projects', 'Tokens', 'Output', h.projects.slice().sort((x, y) => y.tokens.total - x.tokens.total).slice(0, 8)
+      ${list('Projects' + here, 'Tokens', 'Output', h.projects.slice().sort((x, y) => y.tokens.total - x.tokens.total).slice(0, 8)
         .map((p) => row(shortPath(p.project), `${plural(p.sessions, 'session')} · active ${ago(p.lastActive)} ago`, tokens(p.tokens.total), tokens(p.tokens.output), p.project)))}
       ${list('Models', 'Tokens', 'Share', a.models.map((m) => row(model(m.model), '', tokens(m.total), share(m.total), m.model)))}
-      ${list('Recent sessions', 'Tokens', 'Tools', h.sessions.slice(0, 8)
+      ${list('Recent sessions' + here, 'Tokens', 'Tools', h.sessions.slice(0, 8)
         .map((x) => row(x.title, `${shortPath(x.project)} · ${ago(x.end)} ago`, tokens(x.tokens.total), count(x.toolCalls), x.title)))}
-      ${list('Tools', 'Calls', 'Failed', h.tools.slice(0, 8).map((x) => row(x.name, '', count(x.calls), count(x.errors))))}
+      ${list('Tools' + here, 'Calls', 'Failed', h.tools.slice(0, 8).map((x) => row(x.name, '', count(x.calls), count(x.errors))))}
     </div>`;
 }
 
@@ -581,6 +647,7 @@ form.addEventListener('change', (e) => {
   api.setSettings({ [el.name]: v }).then(fillSettings);
 });
 form.addEventListener('submit', (e) => e.preventDefault());
+$('usage-browse').addEventListener('click', () => api.browseUsageFolder().then(fillSettings));
 $('btn-settings').addEventListener('click', () => { drawer.hidden = !drawer.hidden; });
 $('btn-close').addEventListener('click', () => { drawer.hidden = true; });
 document.addEventListener('keydown', (e) => {
