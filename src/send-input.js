@@ -8,6 +8,7 @@ const { spawn } = require('child_process');
 const os = require('os');
 const path = require('path');
 const { sendPosix } = require('./platform/send');
+const { sendAttached } = require('./platform/attach');
 
 const SCRIPT = path.join(__dirname, 'send-input.ps1').replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');   // PowerShell can't read inside the packaged app's archive
 const MAX_CHARS = 4000;
@@ -36,7 +37,7 @@ function needsTrailingSpace(text) {
 }
 
 /**
- * @param {{ pid: number, sessionId: string, text: string }} opts
+ * @param {{ pid: number, sessionId: string, text: string, jobId?: string }} opts  jobId: a background session
  * @returns {Promise<{ ok: boolean, message: string }>} never rejects
  */
 async function sendInput(opts) {
@@ -65,6 +66,11 @@ async function sendInput(opts) {
       text: clean + (needsTrailingSpace(clean) ? ' ' : ''),
       deadline: Date.now() + WRITE_DEADLINE_MS,
     };
+    if (opts.jobId) {
+      if (!posix) return fail('Open this background session to reply');
+      if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(opts.jobId)) return fail('No job id for this agent');
+      return await sendAttached({ ...request, id: opts.jobId });
+    }
     return posix ? await sendPosix(request) : await runHelper(request);
   } catch (e) {
     return fail(String((e && e.message) || e).slice(0, 300));

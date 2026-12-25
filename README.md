@@ -87,15 +87,16 @@ not show permission prompts yet. The agents under Others have not been run one b
   from claude.ai/code and Remote Control sessions of your other computers, each marked with where it runs. A click opens
   a background session in a terminal and the others in the browser. The cloud list comes from claude.ai with the sign-in
   Claude Code keeps; it is only read, never refreshed. Settings > Claude Code can turn this off.
-- On a MacBook with a camera notch the window grows out of the notch instead. Beside the notch you see the app mark and how
-  many agents run, or a blinking dot when one needs you. Hover over it to open the list. It stays there over fullscreen apps
+- On a MacBook with a camera notch the window grows out of the notch instead. Right of the notch you see the app mark and how
+  many agents run, or a blinking dot when one needs you; when a menu bar icon is already there, only the notch is used.
+  Hover over the notch or that part to open the list. It stays there over fullscreen apps
   too. Settings > Floating window turns this off.
 
 ### Main window
 
 - **Home**: today's usage, a chart with the tokens used each day, and all-time totals by project, model, session and tool. This counts Claude Code only.
-- **An agent**: what it is doing and its recent activity. For Claude Code also context, tokens and a live graph of its subagents
-  and the subagents they start. One that is sent back to work after finishing, as in a loop, shows which round it is in.
+- **An agent**: what it is doing and its recent activity. For Claude Code also context, tokens and a live tree of its subagents
+  and the subagents they start. Background sessions (`claude --bg`) are listed under the session with a terminal in the same repository, worktrees included, behind a ☰ button, in the floating window too. A reply to an idle one is sent through `claude attach` (macOS, Linux). That session's page draws them in one tree, left to right: the session, its background sessions, and the subagents of each. A card that can be answered has a Reply button; permission prompts and questions show at once. One that is sent back to work after finishing, as in a loop, shows which round it is in.
 - **Memory**: if your agents keep notes in an Obsidian vault, the notes and their links as a graph, for all projects or one. Pick a session
   to see which notes it read or changed (Claude Code only). An agent's page shows only the notes it used. Decisions, log entries and lessons
   each have their own color. Click a note to read it or
@@ -148,7 +149,7 @@ Connect changes these files, and Disconnect takes out only what was added. Files
 
 | Agent | File |
 |---|---|
-| Claude Code | `~/.claude/settings.json`: a status line and a permission hook. Your own status line is never replaced |
+| Claude Code | `~/.claude/settings.json`: a status line and a permission hook. Your own status line is not replaced. To see plan limits with it (macOS, Linux), press **Show plan limits, keep my status line** in Settings: the app's runs first and then yours, and Disconnect puts yours back |
 | Codex | `~/.codex/hooks.json` |
 | Gemini CLI | `~/.gemini/settings.json` |
 | Antigravity | `~/.gemini/config/hooks.json` |

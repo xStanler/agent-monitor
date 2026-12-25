@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('dock', {
   doneTyping: () => ipcRenderer.send('typing', false),
   sessionFolders: () => ipcRenderer.invoke('session:folders'),
   connectStatus: () => ipcRenderer.invoke('connect:status'),
+  connectLimits: () => ipcRenderer.invoke('connect:limits'),
   connectAgents: () => ipcRenderer.invoke('connect:agents'),
   connectAgent: (id, on) => ipcRenderer.invoke('connect:agent', id, on),
   connect: (on) => ipcRenderer.invoke('connect:set', on),

@@ -4,7 +4,8 @@
 //
 // Rules: other settings are never reordered or dropped; a settings.json that does not parse is left
 // alone; every change is preceded by a timestamped backup and written atomically (symlinks followed);
-// someone else's statusLine is only replaced with force.
+// someone else's statusLine is only replaced with force. With chain (macOS, Linux) ours runs in its place,
+// reads the plan limits, then runs theirs and prints its output; theirs is saved and Disconnect puts it back.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -58,6 +59,9 @@ function create(opts = {}) {
   const sourceDir = opts.sourceDir || path.join(__dirname, '..', 'hooks');
   const hooksDir = path.join(configDir, 'agent-dock', 'hooks');
   const settingsFile = path.join(configDir, 'settings.json');
+  const originalFile = path.join(configDir, 'agent-dock', 'statusline-original.json');   // theirs, while chained
+  const forgetOriginal = () => { try { fs.unlinkSync(originalFile); } catch { /* absent */ } };
+  const canChain = (sl) => platform !== 'win32' && isObj(sl) && typeof sl.command === 'string';
   // AppImage mounts at a new path on every run: its own file is the stable one.
   const appExe = opts.appExe || env.APPIMAGE || env.PORTABLE_EXECUTABLE_FILE || process.execPath;
 
@@ -115,20 +119,24 @@ function create(opts = {}) {
     const s = readSettings();
     if (s.error) return { statusLine: 'none', permission: 'none', error: s.error };
     const r = inspect(s.data);
+    if (r.statusLine === 'other' && canChain(s.data.statusLine)) r.chainable = true;
     r.scripts = Object.values(SCRIPTS).every((n) => fs.existsSync(path.join(hooksDir, n)));
     return r;
   }
 
   // ----- changes -----
-  function applyInstall(data, { statusLine, permission, force, keep }) {
+  function applyInstall(data, { statusLine, permission, force, keep, chain }) {
     const res = { statusLine: 'unchanged', permission: 'unchanged' };
     let changed = false;
     if (statusLine) {
       const cur = inspect(data).statusLine;
-      if (cur === 'other' && !force) res.statusLine = 'skipped-other';
+      const chained = cur === 'other' && chain && canChain(data.statusLine);
+      if (cur === 'other' && !force && !chained) res.statusLine = 'skipped-other';
       else {
         const cmd = commandFor('statusLine');
-        const prev = cur === 'ours' ? data.statusLine : {};
+        if (chained) writeAtomic(originalFile, JSON.stringify(data.statusLine));
+        else if (cur !== 'ours') forgetOriginal();
+        const prev = cur === 'ours' || chained ? data.statusLine : {};
         if (prev.type !== 'command' || (prev.command !== cmd && !(keep && stillGood(prev.command, 'statusLine')))) {
           data.statusLine = { ...prev, type: 'command', command: cmd };
           res.statusLine = cur === 'none' ? 'installed' : 'updated';
@@ -159,12 +167,12 @@ function create(opts = {}) {
     return { res, changed };
   }
 
-  function install({ statusLine = false, permission = false, force = false, keep = false } = {}) {
+  function install({ statusLine = false, permission = false, force = false, keep = false, chain = false } = {}) {
     const s = readSettings();
     if (s.error) return { ok: false, error: s.error };
     try {
       const scriptsChanged = (statusLine || permission) ? copyScripts() : false;
-      const { res, changed } = applyInstall(s.data, { statusLine, permission, force, keep });
+      const { res, changed } = applyInstall(s.data, { statusLine, permission, force, keep, chain });
       let backupFile = null;
       if (changed) backupFile = saveSettings(s, s.data);
       return { ok: true, ...res, scriptsChanged, backup: backupFile, status: status() };
@@ -178,7 +186,13 @@ function create(opts = {}) {
       const data = s.data;
       let changed = false;
       const res = { statusLine: 'unchanged', permission: 'unchanged' };
-      if (inspect(data).statusLine === 'ours') { delete data.statusLine; res.statusLine = 'removed'; changed = true; }
+      if (inspect(data).statusLine === 'ours') {
+        const original = readJson(originalFile);
+        if (original.error) return { ok: false, error: original.error };
+        if (original.exists) { data.statusLine = original.data; res.statusLine = 'restored'; }
+        else { delete data.statusLine; res.statusLine = 'removed'; }
+        changed = true;
+      }
       const groups = permissionGroups(data);
       if (groups.length) {
         const kept = [];
@@ -195,6 +209,7 @@ function create(opts = {}) {
       }
       let backupFile = null;
       if (changed) backupFile = saveSettings(s, data);
+      forgetOriginal();
       for (const n of Object.values(SCRIPTS)) { try { fs.unlinkSync(path.join(hooksDir, n)); } catch { /* absent */ } }
       return { ok: true, ...res, backup: backupFile, status: status() };
     } catch (e) { return { ok: false, error: e.message }; }

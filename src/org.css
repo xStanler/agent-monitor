@@ -1,0 +1,48 @@
+/* The tree on a session's page (org.js): cards joined by lines, one level per column. */
+.org { container-type: inline-size; padding-bottom: 8px; }
+.org ul { list-style: none; }
+.org li { display: flex; align-items: flex-start; min-width: 0; }
+.o-card { flex: 0 1 248px; min-width: 140px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; background: var(--card); border: 1px solid var(--line-strong); border-radius: 10px; cursor: pointer; }
+.o-card:hover { border-color: rgba(237, 237, 237, 0.24); }
+.o-card.working { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.o-card.needs { border-color: var(--need); }
+.o-card.sel { background: var(--raised); }
+.o-card.sub { flex-basis: 224px; gap: 2px; }
+.o-card.sub.done { opacity: 0.6; }
+.o-head, .o-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.o-pct { flex: none; font-size: 12px; color: var(--muted); }
+.o-name { display: flex; align-items: center; gap: 8px; min-width: 0; background: none; border: 0; padding: 0; font: inherit; font-weight: 500; color: var(--text); text-align: left; cursor: pointer; }
+.o-name .dot { flex: none; }
+.o-name span:last-child, .o-now { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.o-now { font-size: 12px; line-height: 16px; color: var(--text-2); }
+.needs .o-state { color: var(--need); }
+.o-card .bar { flex: none; height: 2px; }
+.o-card .ans { margin-top: 4px; font-size: 12px; }
+.o-card .ans-row .ans-b { flex: 0 0 auto; }
+.o-more { flex: none; background: none; border: 0; padding: 0; font: inherit; font-size: 12px; line-height: 16px; color: var(--muted); cursor: pointer; }
+.o-more:hover { color: var(--text); }
+li > .o-more { padding: 14px 0; }
+
+/* lines: a stub out of the parent, a trunk down its children, a stub into each of them, all 22px from the top */
+.o-kids { position: relative; flex: 0 1 auto; padding-left: 16px; }
+.o-kids::before { content: ""; position: absolute; left: 0; top: 22px; width: 16px; border-top: 1px solid var(--line-strong); }
+.o-kids > li { position: relative; padding: 0 0 8px 16px; }
+.o-kids > li::before { content: ""; position: absolute; left: 0; top: 22px; width: 16px; border-top: 1px solid var(--line-strong); }
+.o-kids > li::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--line-strong); }
+.o-kids > li:first-child::after { top: 22px; }
+.o-kids > li:last-child::after { bottom: auto; height: 23px; }
+.o-kids > li:only-child::after { display: none; }
+.o-kids > li.live::before { border-color: var(--accent); }
+.o-kids > li:last-child { padding-bottom: 0; }
+
+/* too narrow for columns: the same tree as an indented list */
+@container (max-width: 680px) {
+  .org li { flex-direction: column; align-items: stretch; }
+  .o-card, .o-card.sub { flex: none; min-width: 0; }
+  .o-kids { padding: 8px 0 0 8px; }
+  .o-kids::before { display: none; }
+  .o-kids > li:first-child::after { top: -8px; }
+  .o-kids > li:first-child:not(:last-child)::after { bottom: 0; }
+  .o-kids > li:only-child::after { display: block; top: -8px; height: 31px; }
+  .o-kids > li.live::before { top: 22px; }
+}
