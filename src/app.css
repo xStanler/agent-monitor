@@ -83,9 +83,9 @@ button, input, select { font: inherit; color: inherit; }
 .limits .mini { width: 56px; height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
 .limits .mini i { display: block; height: 100%; background: var(--accent); }
 .limits .mini.high i { background: var(--high); }
-.today { margin-left: auto; font-size: 13px; color: var(--text-2); }
-.limits:not([hidden]) + .today { margin-left: 0; }
-.today .num { color: var(--text); }
+#top .today { margin-left: auto; font-size: 13px; color: var(--text-2); }
+#top .limits:not([hidden]) + .today { margin-left: 0; }
+#top .today .num { color: var(--text); }
 
 /* ---------- shell ---------- */
 #shell { flex: 1; display: flex; min-height: 0; }
@@ -330,7 +330,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .brand, .summary, .today, .limits { white-space: nowrap; }
 #top .btn + .btn { margin-left: -16px; }
 .summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 1120px) { .today { display: none; } .limits[hidden] ~ #btn-new { margin-left: auto; } }
+@media (max-width: 1120px) { #top .today { display: none; } .limits[hidden] ~ #btn-new { margin-left: auto; } }
 @media (max-width: 860px) { .limits { display: none; } #btn-new { margin-left: auto; } }
 
 /* an agent about which only the running program is known */

@@ -5,7 +5,7 @@
 //   remote.js already fetches. They drop off that list after a while, so the last totals seen are kept on disk;
 // - other computers: Anthropic keeps no per-device token counts, so each copy of this app writes its own totals
 //   to a folder the user already syncs (Dropbox, OneDrive, iCloud Drive...) and reads the others' files from there.
-//   Only numbers go there: no folder names, titles or prompts.
+//   It holds token and activity counts, model names, the computer's name and system. No folder names, titles or prompts.
 // Plan limits (5-hour and weekly %) come from claude.ai's usage endpoint, which is account-wide. When that is
 // off or fails, the statusline's last values from this computer are used.
 const fs = require('fs');
@@ -116,7 +116,9 @@ function combine({ here, devices = [], cloud = null }) {
     const p = parts(key);
     return { key, total: p.here.total + p.others.total + p.cloud.total, output: p.here.output + p.others.output + p.cloud.output, parts: p };
   });
-  const today = days.find((d) => d.key === todayKey) || { key: todayKey, total: 0, output: 0, parts: parts(todayKey) };
+  // Just after midnight the history has no column for today yet.
+  const sumOf = (key, p) => ({ key, total: p.here.total + p.others.total + p.cloud.total, output: p.here.output + p.others.output + p.cloud.output, parts: p });
+  const today = days.find((d) => d.key === todayKey) || sumOf(todayKey, parts(todayKey));
 
   // All time: this computer's history, plus what the others last wrote, plus every cloud session seen.
   const h = here.history && here.history.allTime;
@@ -166,7 +168,7 @@ function combine({ here, devices = [], cloud = null }) {
     sources.push({ kind: 'other', name: dev.name || 'Other computer', today: t ? num(t.total) : 0,
       days: dev.days.filter((d) => keys.includes(d.key)).reduce((n, d) => n + num(d.total), 0), updatedAt: num(dev.updatedAt) });
   }
-  if (cloud) sources.push({ kind: 'cloud', today: today.parts.cloud.total, days: sum30((p) => p.cloud), updatedAt: null });
+  if (Object.keys(cloud || {}).length) sources.push({ kind: 'cloud', today: today.parts.cloud.total, days: sum30((p) => p.cloud), updatedAt: null });
   return { days, today, allTime, sources };
 }
 

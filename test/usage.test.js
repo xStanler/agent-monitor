@@ -94,8 +94,8 @@ test('combine: alone, it is this computer only', () => {
 test('shared folder: writes its own file, reads the others, ignores strangers and itself', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'am-usage-'));
   const sub = path.join(dir, 'agent-monitor-usage');
-  fs.mkdirSync(sub);
   const other = deviceFile({ deviceId: 'bbbb2222-3333', name: 'Desk', platform: 'win32', history, now });
+  fs.mkdirSync(sub);
   fs.writeFileSync(path.join(sub, 'bbbb2222-3333.json'), JSON.stringify(other));
   fs.writeFileSync(path.join(sub, 'renamed.json'), JSON.stringify(other));   // name does not match its id
   fs.writeFileSync(path.join(sub, 'junk.json'), '{');
@@ -111,4 +111,10 @@ test('shared folder: writes its own file, reads the others, ignores strangers an
     settings.usageSyncDir = '';
     assert.deepStrictEqual(w.devices(), []);
   } finally { w.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('combine: a day the history does not have yet still adds up, and an empty cloud is no source', () => {
+  const r = combine({ here: { days: history.days, today: { key: '2026-12-21', total: 7, output: 1 }, history: null }, cloud: {} });
+  assert.deepStrictEqual([r.today.total, r.today.output], [7, 1]);
+  assert.deepStrictEqual(r.sources.map((x) => x.kind), ['here']);
 });

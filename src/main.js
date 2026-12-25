@@ -60,7 +60,12 @@ const DEFAULTS = {
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = { ...DEFAULTS };
 function loadSettings() {
-  try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { /* first run */ }
+  try {
+    const saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
+    settings = { ...DEFAULTS, ...saved };
+    // Whoever turned off reading claude.ai for the session list stays off until they turn this on.
+    if (!('accountUsage' in saved) && saved.remoteSessions === false) settings.accountUsage = false;
+  } catch { /* first run */ }
   if (settings.shortcut === 'Control+Alt+A') settings.shortcut = DEFAULTS.shortcut;   // the old default
   // Names this computer's file in the shared usage folder. Random, so it says nothing about the computer.
   if (!/^[A-Za-z0-9-]{8,64}$/.test(String(settings.deviceId || ''))) { settings.deviceId = require('crypto').randomUUID(); saveSettings(); }
@@ -722,7 +727,7 @@ app.whenReady().then(() => {
     name: require('os').hostname().replace(/\.local$/, ''), platform: process.platform,
   });
   remote = watchRemote({ enabled: () => settings.remoteSessions !== false, onChange: publishState,
-    usage: () => settings.accountUsage !== false, onRows: (rows) => usage.addCloudRows(rows) });
+    usage: () => settings.accountUsage !== false, onRows: (rows) => { if (settings.accountUsage !== false) usage.addCloudRows(rows); } });
   collectTick();
   setInterval(collectTick, 1000);
   refreshHistory();
