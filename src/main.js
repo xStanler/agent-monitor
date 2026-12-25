@@ -13,9 +13,11 @@ const claudeHooks = require('./hooks-install');
 const agentHooks = require('./agent-connect').create();
 const { createStatus } = require('./agent-status');
 const { startForegroundWatch } = require('./foreground');
-const { watchRemote, withoutLocal, openTarget } = require('./remote');
+const { watchRemote, withoutLocal, openTarget, readSignIn, apiHeaders } = require('./remote');
 const island = require('./island');
 const { projectOf, assignLeads } = require('./project');
+const { watchUsage, combine } = require('./usage');
+const { AGENT_DOCK_DIR } = require('./limits');
 const { startPosix } = require('./platform/terminals');
 const mac = process.platform === 'darwin' ? require('./platform/mac') : null;
 const APP_DIR = path.join(__dirname, '..');
@@ -40,6 +42,8 @@ const DEFAULTS = {
   contextLimit: 200000,
   dockWidth: 300,
   remoteSessions: true,    // background sessions, and cloud / Remote Control ones from claude.ai
+  accountUsage: true,      // plan limits and cloud sessions' tokens from claude.ai, for Home
+  usageSyncDir: '',        // a folder the user syncs; each computer writes its token totals there
   island: true,            // macOS with a camera notch: the floating window grows out of the notch
   // Ctrl+Alt is AltGr: avoid letters it types somewhere common (A is ą on a Polish keyboard).
   shortcut: 'Control+Alt+D',      // floating window
@@ -58,6 +62,8 @@ let settings = { ...DEFAULTS };
 function loadSettings() {
   try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { /* first run */ }
   if (settings.shortcut === 'Control+Alt+A') settings.shortcut = DEFAULTS.shortcut;   // the old default
+  // Names this computer's file in the shared usage folder. Random, so it says nothing about the computer.
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(String(settings.deviceId || ''))) { settings.deviceId = require('crypto').randomUUID(); saveSettings(); }
 }
 function saveSettings() {
   try { fs.mkdirSync(path.dirname(settingsFile()), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch { }
@@ -363,7 +369,8 @@ function enrich(base) {
   // Cloud and Remote Control sessions, minus the ones running here (shown from their session files).
   const cloud = remote ? withoutLocal(remote.cloud(), base.sessions).map((s) => ({ ...s, agent: CLAUDE })) : [];
   const state = { ...base, sessions: [...base.sessions.map((s) => ({ ...s, agent: CLAUDE })), ...(others ? others.sessions().map((s) => ({ ...status.merge(s) })) : []), ...cloud] };
-  state.limits = readLimits();
+  state.limits = (usage && usage.limits()) || readLimits();
+  state.usage = usageOf(base);
   state.burn = burn.snapshot(Date.now(), state.limits);
   const pending = approvals ? approvals.list().map(({ input, ...rest }) => rest) : [];
   state.approvals = pending;
@@ -395,6 +402,15 @@ function enrich(base) {
     subagents: state.counts.subagents + more.reduce((n, s) => n + s.subagents.length, 0), sessions: state.sessions.length, needsYou: state.sessions.filter((s) => s.needsYou).length };
   return state;
 }
+// Home's numbers for the whole account: this computer, the other computers' files and the cloud sessions.
+let usage = null;
+const HERE = process.platform === 'darwin' ? 'This Mac' : process.platform === 'win32' ? 'This PC' : 'This computer';
+function usageOf(base) {
+  const h = history.get();
+  const here = { days: h?.days?.length ? h.days : base.days, today: base.today, history: h };
+  const r = combine({ here, devices: usage ? usage.devices() : [], cloud: usage ? usage.cloud() : null });
+  return { ...r, hereLabel: HERE, syncOn: !!settings.usageSyncDir, accountOn: settings.accountUsage !== false };
+}
 function publishState() {
   if (!baseState) return;
   lastState = enrich(baseState);
@@ -406,6 +422,7 @@ function publishState() {
 async function refreshHistory() {
   try {
     const h = await history.refresh();
+    if (usage) await usage.sync(h, baseState?.today);
     if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('history', h);
   } catch (e) { console.error('history error', e); }
 }
@@ -566,6 +583,7 @@ function applySettings(patch) {
   if ('openAtLogin' in patch) applyOpenAtLogin();
   if ('accent' in patch && tray) { icons.alert = tinted(makeIcon(true)); updateTray(); }
   if ('otherAgents' in patch && others) others.restart();
+  if ('usageSyncDir' in patch || 'accountUsage' in patch) refreshHistory();   // write and read the shared folder now
   // The hook itself is cut off at 120 s (settings.json), so stay below that.
   settings.approvalWaitSeconds = Math.max(5, Math.min(110, Number(settings.approvalWaitSeconds) || DEFAULTS.approvalWaitSeconds));
   if (approvals && !settings.approvalsEnabled) { approvals.stop(); approvals = null; }
@@ -654,6 +672,12 @@ ipcMain.handle('connect:agents', connectable);
 ipcMain.handle('connect:agent', async (_e, id, on) => ({ ...agentHooks.set(id, !!on), list: await connectable() }));
 ipcMain.handle('session:agents', async () => ({ list: await installedAgents(settings.otherAgents), last: settings.lastAgent || 'claude' }));
 ipcMain.handle('session:terminals', () => listTerminals());
+ipcMain.handle('usage:browse', async () => {
+  const r = await dialog.showOpenDialog(mainWin, { title: 'Folder you sync between your computers', defaultPath: settings.usageSyncDir || undefined, properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled) return sharedSettings();
+  applySettings({ usageSyncDir: r.filePaths[0] });
+  return sharedSettings();
+});
 ipcMain.handle('session:browse', async (_e, from) => {
   const r = await dialog.showOpenDialog(mainWin, { title: 'Folder for the new session', defaultPath: from || undefined, properties: ['openDirectory', 'createDirectory'] });
   return r.canceled ? null : r.filePaths[0];
@@ -692,7 +716,13 @@ app.whenReady().then(() => {
   startWatcher();
   others = watchAgents({ agents: () => allAgents(settings.otherAgents), onChange: publishState });
   startApprovals();
-  remote = watchRemote({ enabled: () => settings.remoteSessions !== false, onChange: publishState });
+  usage = watchUsage({
+    getSettings: () => settings, readSignIn, headers: (auth) => ({ ...apiHeaders(auth), 'anthropic-beta': 'oauth-2025-04-20' }),
+    cachePath: path.join(AGENT_DOCK_DIR, 'cloud-usage.json'), onChange: publishState,
+    name: require('os').hostname().replace(/\.local$/, ''), platform: process.platform,
+  });
+  remote = watchRemote({ enabled: () => settings.remoteSessions !== false, onChange: publishState,
+    usage: () => settings.accountUsage !== false, onRows: (rows) => usage.addCloudRows(rows) });
   collectTick();
   setInterval(collectTick, 1000);
   refreshHistory();
@@ -708,6 +738,7 @@ app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   if (watcher) watcher.kill();
   if (remote) remote.stop();
+  if (usage) usage.stop();
   if (others) others.stop();
   if (approvals) approvals.stop();   // pending prompts go back to the terminal
 });

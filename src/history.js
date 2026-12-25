@@ -5,7 +5,7 @@
 //   const { History } = require('./history');
 //   const history = new History();             // options: { claudeDir, cachePath }
 //   await history.refresh();                   // async, yields between files; call every ~60 s
-//   history.get();                             // { allTime, days, projects, sessions, tools, waits, updatedAt }
+//   history.get();                             // { allTime, days, dayTotals, projects, sessions, tools, waits, updatedAt }
 //
 // Claude Code deletes old transcripts (30 days by default). Their totals stay in the cache, marked
 // `gone`, so all-time figures never shrink. Deleting the cache file loses the totals of deleted transcripts.
@@ -330,6 +330,7 @@ class History {
       updatedAt: now,
       allTime,
       days: [...dayMap].map(([key, v]) => ({ key, ...v })),
+      dayTotals: Object.fromEntries([...allDays].filter(([, t]) => t > 0)),   // every day ever, for combining computers
       projects: [...projects.values()].sort((a, b) => b.lastActive - a.lastActive),
       sessions: all.sort((a, b) => b.end - a.end).slice(0, 50),
       tools: [...tools.values()].sort((a, b) => b.calls - a.calls).slice(0, 15),

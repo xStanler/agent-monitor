@@ -107,35 +107,44 @@ function cloudFromRows(rows, machineId, now = Date.now()) {
     && !(machineId && (r.tags || []).includes('machine-id:' + machineId))
     && now - (Date.parse(r.last_event_at || r.updated_at) || 0) <= OLD_MS).map((r) => cloudSession(r, now));
 }
-async function listCloud() {
-  const auth = await readSignIn();
-  if (!auth) return [];
+/** Headers for claude.ai with the sign-in from readSignIn(). */
+function apiHeaders(auth) {
   const acct = claudeJson();
   const headers = { Authorization: `Bearer ${auth.token}`, 'anthropic-version': '2023-06-01', 'anthropic-beta': 'ccr-byoc-2025-07-29' };
   if (acct.oauthAccount && acct.oauthAccount.organizationUuid) headers['x-organization-uuid'] = acct.oauthAccount.organizationUuid;
-  const res = await fetch(API, { headers, signal: AbortSignal.timeout(15000) });
+  return headers;
+}
+async function listCloud(onRows) {
+  const auth = await readSignIn();
+  if (!auth) return [];
+  const res = await fetch(API, { headers: apiHeaders(auth), signal: AbortSignal.timeout(15000) });
   if (res.status === 401) { signIn = null; return []; }
   if (!res.ok) throw new Error('HTTP ' + res.status);
-  return cloudFromRows((await res.json()).data, acct.remoteControlMachineId);
+  const rows = (await res.json()).data;
+  if (onRows) onRows(rows);
+  return cloudFromRows(rows, claudeJson().remoteControlMachineId);
 }
 
-/** Polls both lists while enabled. Never throws; a failed poll keeps the last good list a while. */
-function watchRemote({ enabled, onChange }) {
+/**
+ * Polls both lists while enabled. Never throws; a failed poll keeps the last good list a while.
+ * The cloud list is also read while usage() is on, and its raw rows go to onRows (usage.js counts their tokens).
+ */
+function watchRemote({ enabled, onChange, usage = () => false, onRows = null }) {
   let bg = [], cloud = [], cloudOk = 0, stopped = false;
   const timers = {};
-  const loop = (every, fn) => {
+  const loop = (every, fn, on = enabled) => {
     const tick = async () => {
       if (stopped) return;
-      if (enabled()) { try { await fn(); } catch { /* next time */ } }
+      if (on()) { try { await fn(); } catch { /* next time */ } }
       if (!stopped) timers[every] = setTimeout(tick, every);
     };
     tick();
   };
   loop(BACKGROUND_EVERY_MS, async () => { bg = await listBackground(); });
   loop(CLOUD_EVERY_MS, async () => {
-    try { cloud = await listCloud(); cloudOk = Date.now(); onChange(); }
+    try { cloud = await listCloud(onRows); cloudOk = Date.now(); onChange(); }
     catch (e) { if (Date.now() - cloudOk > 3 * CLOUD_EVERY_MS) { cloud = []; onChange(); } throw e; }
-  });
+  }, () => enabled() || usage());
   return {
     background: () => (enabled() ? bg : []),
     cloud: () => (enabled() ? cloud : []),
@@ -159,4 +168,4 @@ function openTarget(s) {
   return {};
 }
 
-module.exports = { watchRemote, backgroundFromRows, cloudFromRows, cloudSession, withoutLocal, openTarget };
+module.exports = { watchRemote, backgroundFromRows, cloudFromRows, cloudSession, withoutLocal, openTarget, readSignIn, apiHeaders };

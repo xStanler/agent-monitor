@@ -39,4 +39,5 @@ contextBridge.exposeInMainWorld('dock', {
   browseVault: () => ipcRenderer.invoke('memory:browse'),
   onHistory: on('history'),
   getHistory: () => ipcRenderer.invoke('history:get'),
+  browseUsageFolder: () => ipcRenderer.invoke('usage:browse'),
 });

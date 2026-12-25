@@ -113,6 +113,14 @@
         <label class="check"><input type="checkbox" name="remoteSessions"> Show background, cloud and other computers' sessions</label>
       </section>
       <section>
+        <h3>Usage on all your computers</h3>
+        <label class="check"><input type="checkbox" name="accountUsage"> Read plan usage and cloud sessions' tokens from your Claude account</label>
+        <label>Shared folder for your other computers
+          <span class="new-dir"><input type="text" name="usageSyncDir" spellcheck="false" placeholder="Not set"><button id="usage-browse" class="btn" type="button">Choose</button></span>
+        </label>
+        <p class="connect-state">Choose a folder that Dropbox, OneDrive or iCloud Drive keeps in sync, on each computer. Agent Monitor writes only token counts there, and adds up the files of the others.</p>
+      </section>
+      <section>
         <h3>Other agents</h3>
         <div id="agent-list"></div>
       </section>

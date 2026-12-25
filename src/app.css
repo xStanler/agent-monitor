@@ -351,3 +351,6 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .agent-row b { font-weight: 500; }
 .agent-row .connect-state { margin: 4px 0 0; }
 .agent-row .btn { flex: none; }
+
+/* Settings: shared usage folder */
+#settings-form .new-dir input { flex: 1; min-width: 0; }
