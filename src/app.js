@@ -474,14 +474,13 @@ function sourceLines(u, pick = (x) => x.today) {
   return u.sources.map((x) => `${sourceName(x, u)} ${tokens(pick(x))}`);
 }
 function scopeText(u) {
-  if (!isCombined(u)) {
-    const why = !u ? '' : u.syncOn ? '. No other computer has written to the shared folder yet'
-      : '. To add your other computers, choose a shared folder in Settings';
-    return 'Token counts are from Claude Code on this computer only' + why;
-  }
-  const others = u.sources.filter((x) => x.kind === 'other').length;
+  // Cloud sessions alone don't mean the other computers are counted: say how to add them until one is.
+  const others = u ? u.sources.filter((x) => x.kind === 'other').length : 0;
+  const hint = !u || others ? '' : u.syncOn ? '. No other computer has written to the shared folder yet'
+    : '. To add your other computers, choose a shared folder in Settings';
+  if (!isCombined(u)) return 'Token counts are from Claude Code on this computer only' + hint;
   const list = [u.hereLabel.replace(/^This/, 'this'), others ? plural(others, 'other computer') : '', u.sources.some((x) => x.kind === 'cloud') ? 'your cloud sessions' : ''].filter(Boolean);
-  return 'Token counts add up Claude Code on ' + list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
+  return 'Token counts add up Claude Code on ' + list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] + hint;
 }
 function sourcesHtml(u) {
   if (!isCombined(u)) return '';
@@ -550,7 +549,7 @@ function monthsHtml(days) {
   const n = months.length, step = Math.ceil(n / 8);
   const cols = months.map((x, i) => {
     const ts = dayTs(x.key + '-15');
-    const label = (n - 1 - i) % step === 0 ? dateFmt(ts, { month: 'short', year: 'numeric' }) : '';
+    const label = (n - 1 - i) % step === 0 ? `${dateFmt(ts, { month: 'short' })}<br>${dateFmt(ts, { year: 'numeric' })}` : '';
     const key = i === n - 1 || x.total === max;
     return `<div class="col${i === n - 1 ? ' today' : ''}${key ? ' key' : ''}" title="${esc(`${dateFmt(ts, { month: 'long', year: 'numeric' })}\n${tokens(x.total)} tokens`)}"><div class="plot">${x.total ? `<b>${tokens(x.total)}</b>` : ''}<i data-h="${x.total ? Math.max(1, (x.total / max) * 100).toFixed(1) : 0}"></i></div><span class="lb">${label}</span></div>`;
   }).join('');
