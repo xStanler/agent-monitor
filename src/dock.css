@@ -58,29 +58,30 @@ body[data-mode="icon"] #icon .blink { animation: blink 1.2s ease-in-out infinite
    The panel is the black shape; its size animates between the collapsed and open sizes main.js sends. */
 #bar { display: none; }
 body[data-layout="island"] #panel {
-  position: absolute; top: 0; left: 50%; margin: 0;
+  position: absolute; top: 0; left: calc(50% + var(--x)); margin: 0;
   width: var(--cw); height: var(--top); max-height: none; overflow: hidden;
   background: #000; border: 0; border-radius: 0 0 10px 10px; box-shadow: none;
   transform: translateX(-50%); opacity: 1;
-  transition: width 260ms var(--ease), height 260ms var(--ease), border-radius 260ms var(--ease), box-shadow 260ms var(--ease);
+  transition: left 260ms var(--ease), width 260ms var(--ease), height 260ms var(--ease), border-radius 260ms var(--ease), box-shadow 260ms var(--ease);
 }
 body[data-layout="island"][data-mode="open"] #panel {
   width: var(--ow); height: var(--oh); border-radius: 0 0 22px 22px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 body[data-layout="island"][data-mode="hidden"] #panel { opacity: 0; transition: none; }
 /* Inverted corners where the shape meets the top of the screen, like the notch's own. They move with its width. */
-body[data-layout="island"] { --ear: 10px; --w: var(--cw); }
-body[data-layout="island"][data-mode="open"] { --w: var(--ow); }
+/* Collapsed it starts at the notch's left edge and reaches right (--x off the middle); open it is centred. */
+body[data-layout="island"] { --ear: 10px; --w: var(--cw); --x: var(--off); }
+body[data-layout="island"][data-mode="open"] { --w: var(--ow); --x: 0px; }
 body[data-layout="island"]::before, body[data-layout="island"]::after {
   content: ''; position: fixed; top: 0; width: var(--ear); height: var(--ear); z-index: 1;
   transition: left 260ms var(--ease), opacity 120ms;
 }
 body[data-layout="island"]::before {
-  left: calc(50% - var(--w) / 2 - var(--ear));
+  left: calc(50% + var(--x) - var(--w) / 2 - var(--ear));
   background: radial-gradient(circle at 0 100%, transparent calc(var(--ear) - 0.5px), #000 var(--ear));
 }
 body[data-layout="island"]::after {
-  left: calc(50% + var(--w) / 2);
+  left: calc(50% + var(--x) + var(--w) / 2);
   background: radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), #000 var(--ear));
 }
 body[data-layout="island"][data-mode="hidden"]::before, body[data-layout="island"][data-mode="hidden"]::after { opacity: 0; transition: none; }
@@ -88,6 +89,7 @@ body[data-layout="island"] #bar {
   display: flex; align-items: center; justify-content: space-between; flex: none;
   height: var(--top); padding: 0 18px; white-space: nowrap;
 }
+body[data-layout="island"]:not([data-mode="open"]) #bar { justify-content: flex-start; gap: 8px; padding: 0 8px 0 calc(var(--nw) + 8px); }
 #bar img { width: 16px; height: 16px; opacity: 0.85; }
 #bar-count { display: flex; align-items: center; gap: 6px; font: 12px var(--mono); color: var(--text-2); }
 #bar-count.need { color: var(--need); }
@@ -146,11 +148,17 @@ header .counts .need { color: var(--need); font-family: inherit; }
 .state .detail { color: var(--text); }
 
 .bar { margin: 8px 0 0 16px; height: 2px; background: var(--raised); border-radius: 1px; overflow: hidden; }
-.bar i { display: block; height: 100%; background: #7d7a77; }
+.bar i { display: block; height: 100%; background: var(--accent); }
 .bar.mid i { background: var(--mid); }
 .bar.high i { background: var(--high); }
 
 .form { margin: 8px 0 0 16px; }
+
+/* a lead's background sessions */
+.team { display: block; width: 100%; text-align: left; margin: 0; padding: 4px 8px 4px 24px; background: none; border: 0; border-radius: 6px; font-size: 11px; color: var(--muted); cursor: pointer; }
+.team:hover { color: var(--text-2); background: rgba(237, 237, 237, 0.04); }
+.team .need { color: var(--need); }
+.subteam { margin-left: 14px; padding-left: 4px; border-left: 1px solid var(--line-strong); }
 
 /* running subagents */
 .subs { list-style: none; margin: 4px 0 0 19px; padding-left: 8px; border-left: 1px solid var(--line-strong); }
@@ -164,3 +172,4 @@ header .counts .need { color: var(--need); font-family: inherit; }
 .sub .sdesc { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sub .sact { margin: 2px 0 0 14px; color: var(--text-2); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sub .sact .detail { color: var(--text); }
+.subteam .place { display: none; }   /* all of them are background sessions: the names need the room */

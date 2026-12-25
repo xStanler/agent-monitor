@@ -3,6 +3,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const api = window.dock, banner = $('connect'), text = $('connect-text'), state = $('connect-state'), toggle = $('connect-toggle');
+  const limitsButton = $('connect-limits');
   let connected = false;
 
   function show(s, later) {
@@ -14,6 +15,7 @@
       : 'Not connected. Claude Code prompts can only be answered in the terminal.';
     toggle.textContent = connected ? 'Disconnect' : 'Connect';
     toggle.disabled = !!s.error;
+    limitsButton.hidden = !(connected && s.chainable);
     banner.hidden = connected || !!s.error || later;
   }
   async function load() {
@@ -26,6 +28,11 @@
     if (!on) await api.setSettings({ connectLater: true });   // disconnected on purpose: don't ask again
     load();
   }
+  limitsButton.addEventListener('click', async () => {
+    const r = await api.connectLimits();
+    if (!r.ok) { state.textContent = `Nothing was changed. ${r.error}`; return; }
+    load();
+  });
   $('connect-yes').addEventListener('click', () => set(true));
   $('connect-later').addEventListener('click', async () => { await api.setSettings({ connectLater: true }); load(); });
   toggle.addEventListener('click', () => set(!connected));

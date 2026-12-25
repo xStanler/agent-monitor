@@ -6,7 +6,7 @@
   <title>Agent Monitor</title>
   <link rel="stylesheet" href="answer.css">
   <link rel="stylesheet" href="app.css">
-  <link rel="stylesheet" href="graph.css">
+  <link rel="stylesheet" href="org.css">
   <link rel="stylesheet" href="memory.css">
 </head>
 <body>
@@ -109,6 +109,7 @@
         <h3>Claude Code</h3>
         <p id="connect-state" class="connect-state"></p>
         <button id="connect-toggle" class="btn" type="button">Connect</button>
+        <button id="connect-limits" class="btn" type="button" hidden>Show plan limits, keep my status line</button>
         <label class="check"><input type="checkbox" name="remoteSessions"> Show background, cloud and other computers' sessions</label>
       </section>
       <section>
@@ -155,7 +156,7 @@
   <script src="accent.js"></script>
   <script src="ui-common.js"></script>
   <script src="answer.js"></script>
-  <script src="graph.js"></script>
+  <script src="org.js"></script>
   <script src="memory.js"></script>
   <script src="app.js"></script>
   <script src="new-form.js"></script>

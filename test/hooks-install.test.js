@@ -330,3 +330,22 @@ test('installed hook scripts actually run: statusline.js prints and saves limits
   });
   assert.equal(p.status, 0); assert.equal(p.stdout, '');
 });
+
+test('chain: ours reads the limits and prints their line; Disconnect puts theirs back', { skip: process.platform === 'win32' }, (t) => {
+  const s = setup({ hasNode: false, appExe: process.execPath }); t.after(s.done);
+  const theirs = { type: 'command', command: 'printf "mine:"; cat', padding: 1 };
+  s.write({ statusLine: theirs });
+  assert.equal(s.hi.status().chainable, true);
+  assert.equal(s.hi.install({ statusLine: true, chain: true }).statusLine, 'updated');
+  s.hi.install({ statusLine: true, chain: true });   // again: must not save ours as theirs
+  s.hi.refresh();
+  assert.equal(s.read().statusLine.padding, 1);
+  const input = JSON.stringify({ rate_limits: { five_hour: { used_percentage: 12 } } });
+  const r = require('child_process').spawnSync('/bin/sh', ['-c', s.read().statusLine.command], {
+    input, env: { ...process.env, CLAUDE_CONFIG_DIR: s.configDir }, encoding: 'utf8',
+  });
+  assert.equal(r.stdout, 'mine:' + input);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(s.configDir, 'agent-dock', 'limits.json'), 'utf8')).fiveHour.pct, 12);
+  assert.equal(s.hi.uninstall().statusLine, 'restored');
+  assert.deepEqual(s.read(), { statusLine: theirs });
+});

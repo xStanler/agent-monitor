@@ -12,6 +12,13 @@ let detail = null;
 let history = null;
 let sel = null;                    // { sid, aid|null }
 const openFinished = new Set();    // sessions whose finished subagents are expanded
+const openTeams = new Set();       // lead sessions whose background sessions are listed
+const teamOf = (id) => state.sessions.filter((x) => x.lead === id);
+// A background session is listed under its lead: show it when something points at it.
+function reveal(sid) {
+  const lead = state?.sessions.find((x) => x.id === sid)?.lead;
+  if (lead) openTeams.add(lead);
+}
 let taskOpen = false;
 let memoryPage = false;            // the Memory page is open instead of Home
 let flashId = null, flashUntil = 0;
@@ -57,6 +64,9 @@ function limitHtml(label, w) {
 
 // ---------- tree ----------
 function sessionNode(s) {
+  const team = teamOf(s.id);
+  const open = openTeams.has(s.id);
+  const need = team.filter((x) => x.needsYou).length, busy = team.filter((x) => x.state.kind === 'working').length;
   const ctx = s.context;   // null: only known to be running
   const lvl = ctx ? ctxLevel(ctx.pct) : '';
   const isSel = sel && sel.sid === s.id && !sel.aid;
@@ -69,15 +79,17 @@ function sessionNode(s) {
         ${done.length ? `<button class="more" data-more="${esc(s.id)}" type="button">${showDone ? 'Hide' : 'Show'} ${done.length} finished</button>` : ''}</div>`
     : '';
   return `<div class="group">
-    <div class="node s${isSel ? ' sel' : ''}" data-sid="${esc(s.id)}" title="Right-click to open its terminal">
+    <div class="node s${isSel ? ' sel' : ''}" data-sid="${esc(s.id)}" title="${esc([s.name, model(s.model) || s.agent.name, 'Right-click to open its terminal'].join('\n'))}">
       <span class="dot ${dotClass(st.kind)}"></span>
       <div class="n-body">
-        <div class="n-line"><span class="n-name">${esc(s.name)}</span>${s.place ? `<span class="place">${esc(s.place)}</span>` : ''}<span class="n-model">${esc(model(s.model) || (s.name !== s.agent.name ? s.agent.name : ''))}</span></div>
-        <div class="n-state"><span class="lbl${s.needsYou ? ' needs' : ''}">${esc(st.label)}</span>${st.detail ? ' · ' + esc(st.detail) : st.kind === 'running' && s.since ? ' for ' + ago(s.since) : ''}</div>
-        ${ctx ? `<div class="n-ctx"><div class="bar ${lvl}"><i data-w="${ctx.pct}"></i></div><span class="num ${lvl}">${ctx.pct}%</span></div>` : ''}
+        <div class="n-line"><span class="n-name">${esc(s.name)}</span>${s.place && !s.lead ? `<span class="place">${esc(s.place)}</span>` : ''}${ctx ? `<span class="n-pct num ${lvl}">${ctx.pct}%</span>` : ''}</div>
+        ${s.lead && st.kind === 'idle' ? '' : `<div class="n-state"><span class="lbl${s.needsYou ? ' needs' : ''}">${esc(st.label)}</span>${st.detail ? ' · ' + esc(st.detail) : st.kind === 'running' && s.since ? ' for ' + ago(s.since) : ''}</div>`}
+        ${ctx ? `<div class="bar ${lvl}"><i data-w="${ctx.pct}"></i></div>` : ''}
       </div>
     </div>
     ${subs}
+    ${team.length ? `<button class="more team" data-team="${esc(s.id)}" type="button" aria-expanded="${open}">☰ ${plural(team.length, 'background session')}${busy ? ` · ${busy} working` : ''}${need ? ` · <span class="needs">${need} need you</span>` : ''}</button>
+    ${open ? `<div class="subs">${team.map(sessionNode).join('')}</div>` : ''}` : ''}
   </div>`;
 }
 function subNode(s, a, depth = 1) {
@@ -94,7 +106,7 @@ function renderTree() {
   const scroll = treeEl.scrollTop;
   setHtml(treeEl, `<button class="node home first${sel || memoryPage ? '' : ' sel'}" data-home type="button">Home</button>
     <button class="node home${memoryPage ? ' sel' : ''}" data-memory type="button">Memory</button>` + (state.sessions.length
-    ? state.sessions.map(sessionNode).join('')
+    ? state.sessions.filter((s) => !s.lead).map(sessionNode).join('')
     : '<div class="empty-tree">No agents are running. Start one in a terminal, or press New session.</div>'));
   for (const i of treeEl.querySelectorAll('.bar i[data-w]')) i.style.width = i.dataset.w + '%';
   if (flashId && Date.now() < flashUntil) treeEl.querySelector(`.node.s[data-sid="${CSS.escape(flashId)}"]`)?.classList.add('flash');
@@ -102,6 +114,13 @@ function renderTree() {
 }
 
 treeEl.addEventListener('click', (e) => {
+  const team = e.target.closest('[data-team]');
+  if (team) {
+    const id = team.dataset.team;
+    openTeams.has(id) ? openTeams.delete(id) : openTeams.add(id);
+    renderTree();
+    return;
+  }
   const more = e.target.closest('[data-more]');
   if (more) {
     const id = more.dataset.more;
@@ -122,6 +141,7 @@ treeEl.addEventListener('click', (e) => {
 });
 
 function select(sid, aid) {
+  reveal(sid);
   sel = { sid, aid: aid || null };
   memoryPage = false;
   taskOpen = false;
@@ -175,29 +195,51 @@ function renderDetail() {
   detailEl.scrollTop = scroll;
 }
 
-// The selected agent with its running subagents. It sits between the two redrawn halves of the
+// The selected agent with its running subagents, and the other agents working in the same repository. It sits between the two redrawn halves of the
 // page and is never replaced, so the 1 s refresh doesn't interrupt hover, focus or movement.
 const topEl = document.createElement('div');
 const graphSec = document.createElement('section');
 const bottomEl = document.createElement('div');
 graphSec.className = 'block';
 graphSec.hidden = true;
-graphSec.innerHTML = '<h2>Working now</h2><div></div><p class="ov-sub">No subagents running</p>';
+graphSec.innerHTML = '<h2>Working now</h2><p class="ov-sub">No subagents running</p>';
 const memSec = document.createElement('section');
 memSec.className = 'block memory';
 memSec.hidden = true;
 detailEl.replaceChildren(topEl, graphSec, memSec, bottomEl);
-const [, graphEl, noSubs] = graphSec.children;
-const graph = window.AgentGraph.create(graphEl, { onSelect: ({ sid, aid }) => select(sid, aid) });
+const [graphTitle, noSubs] = graphSec.children;
+const orgEl = document.createElement('div');   // the tree of sessions and subagents (org.js)
+orgEl.className = 'org';
+graphSec.append(orgEl);
+orgEl.addEventListener('click', (e) => {
+  const more = e.target.closest('[data-done]');
+  if (more) { window.Org.toggleDone(more.dataset.done); renderGraph(); return; }
+  const open = e.target.closest('[data-open-reply]');
+  if (open) {
+    window.Org.showReply(open.dataset.openReply);
+    renderGraph();
+    orgEl.querySelector(`[data-draft="reply:${CSS.escape(open.dataset.openReply)}"]`)?.focus();
+    return;
+  }
+  const card = !e.target.closest('.ans') && e.target.closest('.o-card');
+  if (card) select(card.dataset.sid, card.dataset.aid);
+});
 function renderGraph() {
   const s = sel && detail && state?.sessions.find((x) => x.id === sel.sid);
   graphSec.hidden = !s;
   if (!s) return;
   if (!detail.context) { graphSec.hidden = true; return; }
+  // The chart stays up while you look at one of its sessions.
+  const lead = state.sessions.find((x) => x.id === s.lead) || s;
+  const team = teamOf(lead.id).sort((x, y) => x.startedAt - y.startedAt);   // by start: cards don't jump around
   const any = s.subagents.some((a) => a.running);
-  graphEl.hidden = !any;
-  noSubs.hidden = any;
-  if (any) graph.update({ ...state, sessions: [s] }, sel);
+  graphTitle.textContent = team.length ? `Organization of ${lead.project.split(/[\\/]/).pop()}` : 'Working now';
+  const shown = !!team.length || any || !!sel.aid;
+  orgEl.hidden = !shown;
+  noSubs.hidden = shown;
+  if (shown && window.Answer.draw(orgEl, window.Org.html(lead, team, state, sel))) {
+    for (const i of orgEl.querySelectorAll('.bar i[data-w]')) i.style.width = i.dataset.w + '%';
+  }
 }
 // ---------- memory vault ----------
 // One graph, used by the Memory page and by the page of a session.
@@ -488,6 +530,7 @@ function focusSession(id) {
   memoryPage = false;
   sel = { sid: id, aid: null };
   detail = null;
+  reveal(id);
   flashId = id;
   flashUntil = Date.now() + 1600;
   if (state) renderTree();

@@ -15,6 +15,7 @@ const { createStatus } = require('./agent-status');
 const { startForegroundWatch } = require('./foreground');
 const { watchRemote, withoutLocal, openTarget } = require('./remote');
 const island = require('./island');
+const { projectOf, assignLeads } = require('./project');
 const { startPosix } = require('./platform/terminals');
 const mac = process.platform === 'darwin' ? require('./platform/mac') : null;
 const APP_DIR = path.join(__dirname, '..');
@@ -149,13 +150,13 @@ async function refreshNotch() {
   for (const w of [mainWin, dockWin]) if (w && !w.isDestroyed()) w.webContents.send('settings', sharedSettings());
 }
 function islandRects() {
-  return island.islandRects({ display: dockDisplay().bounds, notch, sessions: lastState?.sessions.length || 0,
+  return island.islandRects({ display: dockDisplay().bounds, notch, sessions: lastState?.sessions.length || 0, barX: fg?.barX,
     dockWidth: settings.dockWidth, contentH: dockContentH, maxH: MAX_DOCK_H });
 }
 function islandInfo() {
   if (!isIsland()) return null;
   const r = islandRects();
-  return { top: notch.top, cw: r.collapsed.width, ow: r.open.width, oh: r.open.height };
+  return { top: notch.top, nw: notch.width, off: (r.collapsed.width - notch.width) / 2, cw: r.collapsed.width, ow: r.open.width, oh: r.open.height };
 }
 // Size and place the window for the current mode; the island's shape is drawn by dock.css from islandInfo.
 let appliedBounds = '', appliedIsland = '';
@@ -289,7 +290,7 @@ function islandTick() {
     layoutDock();   // the list grew or shrank
     return;
   }
-  const over = near(r.hot, 0);   // the notch only: the wings sit over menu bar items
+  const over = near(r.hot, 0);
   if (!over) suppressPeek = false;
   if (over && !suppressPeek && !(fg && fg.lbtn)) {
     if (!hotSince) hotSince = now;
@@ -379,11 +380,15 @@ function enrich(base) {
     } else if (s.ask && Date.now() - s.since < ASK_FRESH_MS && dismissedAsks.get(s.id) !== s.since) {
       s.state = { kind: 'asked', label: 'Asked you something', detail: s.ask, from: null };
     }
-    s.canReply = s.agent.id === CLAUDE.id && !!s.pid && s.status === 'idle' && !req;
+    s.canReply = s.agent.id === CLAUDE.id && !!s.pid && s.status === 'idle' && !req && !(s.jobId && process.platform === 'win32');
     s.needsYou = NEEDS_KINDS.includes(s.state.kind);
+    s.project = s.url ? null : projectOf(s.cwd);   // with a url it runs elsewhere, so its folder isn't ours
   }
+  assignLeads(state.sessions);
   const rank = { question: 0, permission: 0, input: 1, asked: 1, working: 2, running: 3, idle: 4 };
-  state.sessions.sort((a, b) => (rank[a.state.kind] - rank[b.state.kind]) || (b.lastTs - a.lastTs));
+  // A lead is as urgent as the most urgent of its team, so what needs you stays on top.
+  const urgency = (s) => Math.min(rank[s.state.kind], ...state.sessions.filter((x) => x.lead === s.id).map((x) => rank[x.state.kind]));
+  state.sessions.sort((a, b) => (urgency(a) - urgency(b)) || (b.lastTs - a.lastTs));
   const more = state.sessions.filter((s) => s.agent.id !== CLAUDE.id || s.remote);
   state.counts = { ...state.counts, working: state.counts.working + more.filter((s) => s.state.kind === 'working').length,
     subagents: state.counts.subagents + more.reduce((n, s) => n + s.subagents.length, 0), sessions: state.sessions.length, needsYou: state.sessions.filter((s) => s.needsYou).length };
@@ -436,7 +441,7 @@ async function replyTo(sessionId, text) {
   const s = lastState?.sessions.find((x) => x.id === sessionId);
   if (!s) return { ok: false, message: 'This agent is no longer running' };
   if (!s.canReply) return { ok: false, message: 'The agent is busy, try again when it finishes' };
-  const r = await sendInput({ pid: s.pid, sessionId: s.id, text: String(text || '') });
+  const r = await sendInput({ pid: s.pid, sessionId: s.id, jobId: s.jobId, text: String(text || '') });
   if (r.ok) { dismissedAsks.set(s.id, s.since); publishState(); }
   return r;
 }
@@ -641,6 +646,7 @@ ipcMain.handle('session:folders', () => {
 // Connection to Claude Code: entries in its settings.json, made only when the user asks.
 ipcMain.handle('connect:status', () => claudeHooks.status());
 ipcMain.handle('connect:set', (_e, on) => (on ? claudeHooks.install({ statusLine: true, permission: true }) : claudeHooks.uninstall()));
+ipcMain.handle('connect:limits', () => claudeHooks.install({ statusLine: true, chain: true }));
 // The same for other agents, one by one.
 const connectable = async () => agentHooks.list((await installedAgents(settings.otherAgents)).map((a) => a.id));
 ipcMain.handle('connect:agents', connectable);

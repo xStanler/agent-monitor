@@ -57,15 +57,16 @@ test('clicking a session: claude.ai links go to the browser, background ones to 
   assert.deepStrictEqual(openTarget({ pid: 5 }), {});
 });
 
-test('island: wings only while agents are listed, hover only over the notch', () => {
+test('island: one wing right of the notch while agents are listed and there is room, hover over all of it', () => {
   const display = { x: 0, y: 0, width: 1470, height: 956 };
   const notch = { top: 32, x: 646, width: 179 };
   const base = { display, notch, dockWidth: 340, contentH: 300, maxH: 520 };
   const empty = islandRects({ ...base, sessions: 0 });
   assert.deepStrictEqual(empty.collapsed, { x: 646, y: 0, width: 179, height: 32 });
-  const busy = islandRects({ ...base, sessions: 3 });
-  assert.deepStrictEqual([busy.collapsed.width, busy.collapsed.x], [179 + 112, 590]);
-  assert.deepStrictEqual(busy.hot, { x: 646, y: 0, width: 179, height: 32 });
+  const busy = islandRects({ ...base, sessions: 3, barX: 971 });
+  assert.deepStrictEqual([busy.collapsed.width, busy.collapsed.x], [179 + 64, 646]);
+  assert.deepStrictEqual(busy.hot, busy.collapsed);
+  assert.strictEqual(islandRects({ ...base, sessions: 3, barX: 850 }).collapsed.width, 179);   // another app's icon is there
   assert.deepStrictEqual([busy.open.y, busy.open.width, busy.open.height], [0, 380, 300]);
   const right = islandRects({ ...base, display: { ...display, x: 1470 }, sessions: 1 });
   assert.strictEqual(right.hot.x, 1470 + 646);   // a main screen placed right of another one

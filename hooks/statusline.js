@@ -2,7 +2,8 @@
 'use strict';
 // Claude Code statusLine command for Agent Monitor.
 // Reads the statusline JSON from stdin, saves plan limits and a per-session snapshot
-// under <CLAUDE_CONFIG_DIR or ~/.claude>/agent-dock/, then prints a one-line status.
+// under <CLAUDE_CONFIG_DIR or ~/.claude>/agent-dock/, then prints a one-line status. If you had your own
+// status line (saved in statusline-original.json), runs it with the same input and prints its output instead.
 // Schema: https://code.claude.com/docs/en/statusline
 const fs = require('fs');
 const path = require('path');
@@ -86,6 +87,16 @@ function line(p, limits) {
   return parts.join(' · ') || 'Claude Code';
 }
 
+// The output of the user's own status line, or null if there is none or it failed.
+function original() {
+  const command = readJson(path.join(DOCK_DIR, 'statusline-original.json'))?.command;
+  if (!command) return null;
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const r = require('child_process').spawnSync('/bin/sh', ['-c', command], { input, env, timeout: 5000 });
+  return r.status === 0 ? r.stdout : null;
+}
+
 let input = '';
 let done = false;
 function finish() {
@@ -98,7 +109,7 @@ function finish() {
     try { limits = save(p); } catch { /* never block the status line on disk errors */ }
     out = line(p, limits);
   } catch { /* bad input: print the fallback */ }
-  process.stdout.write(out + '\n');
+  process.stdout.write(original() ?? out + '\n');
 }
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (c) => { input += c; });

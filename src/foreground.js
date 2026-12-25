@@ -49,9 +49,15 @@ function snap() {
     if (!w || full) { w = x; r = full ? on.mon : q; at = on; }
     if (full) break;
   }
+  // Where the menu bar items right of the notch begin on the main screen: status icons are windows of layer 25.
+  let barX = 0;
+  for (const x of list) {
+    const b = x.kCGWindowBounds;
+    if (x.kCGWindowLayer === 25 && b.Y === scr[0].mon[1] && b.X >= scr[0].mon[2] / 2 && (!barX || b.X < barX)) barX = b.X;
+  }
   const mon = at.mon, vis = at.vis;
   const zoomed = !!w && near(r[0], vis[0]) && near(r[1], vis[1]) && near(r[2], vis[2]) && near(r[3], vis[3]);
-  return { hwnd: w ? w.kCGWindowNumber : 0, pid: pid, cls: bid, zoomed: zoomed, r: r, mon: mon, lbtn: ($.NSEvent.pressedMouseButtons & 1) !== 0, tab: false, esc: false, notch: at.notch, units: 'dip' };
+  return { hwnd: w ? w.kCGWindowNumber : 0, pid: pid, cls: bid, zoomed: zoomed, r: r, mon: mon, lbtn: ($.NSEvent.pressedMouseButtons & 1) !== 0, tab: false, esc: false, notch: at.notch, barX: barX, units: 'dip' };
 }
 let last = '';
 while ($.getppid() === parent) {
