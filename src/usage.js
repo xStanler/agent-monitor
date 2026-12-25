@@ -154,6 +154,7 @@ function combine({ here, devices = [], cloud = null }) {
     const busiest = Object.entries(dayTotals).sort((x, y) => y[1] - x[1])[0];
     allTime = {
       ...sum,
+      dayTotals,
       activeDays: Object.values(dayTotals).filter((t) => t > 0).length,
       busiestDay: busiest ? { key: busiest[0], total: busiest[1] } : null,
       models: [...models.values()].filter((m) => m.total > 0).sort((x, y) => y.total - x.total),

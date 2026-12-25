@@ -81,6 +81,7 @@ test('combine: per-day totals add this computer, the others and the cloud; all t
   assert.strictEqual(a.models[0].total, 2000);
   assert.deepStrictEqual(a.busiestDay, { key: '2026-11-01', total: 850 });
   assert.strictEqual(a.activeDays, 3);
+  assert.strictEqual(a.dayTotals['2026-12-20'], 50 + 300 + 10);
   assert.deepStrictEqual(a.waits, { totalWaitMs: 2000, longestWaitMs: 800, count: 4 });
 });
 

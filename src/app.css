@@ -237,6 +237,9 @@ button, input, select { font: inherit; color: inherit; }
   .many:hover .col:not(:hover) .plot b { visibility: hidden; }
   .many .today .plot b { align-self: flex-end; }
 }
+/* a few months: columns no wider than a bar should be */
+.months .col .plot i { max-width: 64px; }
+.months .col .lb { justify-content: center; }
 .list-rows { list-style: none; }
 .list-rows li { display: grid; grid-template-columns: minmax(0, 1fr) 64px 64px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
 .list-rows li:first-child { border-top: 0; }

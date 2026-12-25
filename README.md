@@ -94,7 +94,7 @@ not show permission prompts yet. The agents under Others have not been run one b
 
 ### Main window
 
-- **Home**: today's usage, a chart with the tokens used each day, and all-time totals by project, model, session and tool. This counts Claude Code only.
+- **Home**: today's usage, charts with the tokens used each day of the last 30 and each month of all time, and all-time totals by project, model, session and tool. This counts Claude Code only.
   It adds your cloud sessions' tokens (each on the day it was last active), and the plan limits come from your Claude account,
   falling back to the status line. To count your other computers, choose the same synced folder (Dropbox, OneDrive, iCloud Drive)
   in Settings on each. Projects, sessions and tools stay per computer.

@@ -534,6 +534,30 @@ function chartHtml() {
     <div class="cols${n > 10 ? ' many' : ''}">${cols}</div></section>`;
 }
 
+// One column per month from the first one with tokens to the current one. days: { 'YYYY-MM-DD': tokens }.
+function monthsHtml(days) {
+  const sums = new Map();
+  for (const [key, t] of Object.entries(days || {})) sums.set(key.slice(0, 7), (sums.get(key.slice(0, 7)) || 0) + t);
+  if (!sums.size) return '';
+  const now = state.today.key.slice(0, 7);
+  const months = [];
+  for (let m = [...sums.keys()].sort()[0]; m <= now;) {
+    months.push({ key: m, total: sums.get(m) || 0 });
+    const [y, n] = m.split('-').map(Number);
+    m = n === 12 ? `${y + 1}-01` : `${y}-${String(n + 1).padStart(2, '0')}`;
+  }
+  const max = Math.max(1, ...months.map((x) => x.total));
+  const n = months.length, step = Math.ceil(n / 8);
+  const cols = months.map((x, i) => {
+    const ts = dayTs(x.key + '-15');
+    const label = (n - 1 - i) % step === 0 ? dateFmt(ts, { month: 'short', year: 'numeric' }) : '';
+    const key = i === n - 1 || x.total === max;
+    return `<div class="col${i === n - 1 ? ' today' : ''}${key ? ' key' : ''}" title="${esc(`${dateFmt(ts, { month: 'long', year: 'numeric' })}\n${tokens(x.total)} tokens`)}"><div class="plot">${x.total ? `<b>${tokens(x.total)}</b>` : ''}<i data-h="${x.total ? Math.max(1, (x.total / max) * 100).toFixed(1) : 0}"></i></div><span class="lb">${label}</span></div>`;
+  }).join('');
+  return `<section class="chart"><div class="chart-head"><h2>Tokens per month, all time</h2><span class="num">peak ${tokens(max)}</span></div>
+    <div class="cols months${n > 10 ? ' many' : ''}">${cols}</div></section>`;
+}
+
 // combined: usage.js's all-time figures of every computer and the cloud. Projects, sessions and tools stay
 // this computer's: the shared folder only gets numbers, never folder names or titles.
 function allTimeHtml(h, combined) {
@@ -557,6 +581,7 @@ function allTimeHtml(h, combined) {
       ${fig('Tool calls', count(a.toolCalls), `${count(a.toolErrors)} failed`)}
       ${fig('Waited on you', w.totalWaitMs ? dur(w.totalWaitMs) : '0s', w.count ? `${plural(w.count, 'time')} · longest ${dur(w.longestWaitMs)}` : 'approvals and questions')}
     </section>
+    ${monthsHtml(combined ? combined.dayTotals : h.dayTotals)}
     <div class="split">
       ${list('Projects' + here, 'Tokens', 'Output', h.projects.slice().sort((x, y) => y.tokens.total - x.tokens.total).slice(0, 8)
         .map((p) => row(shortPath(p.project), `${plural(p.sessions, 'session')} · active ${ago(p.lastActive)} ago`, tokens(p.tokens.total), tokens(p.tokens.output), p.project)))}
