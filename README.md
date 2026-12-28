@@ -100,6 +100,8 @@ not show permission prompts yet. The agents under Others have not been run one b
   in Settings on each. Projects, sessions and tools stay per computer.
 - **An agent**: what it is doing and its recent activity. For Claude Code also context, tokens and a live tree of its subagents
   and the subagents they start. Background sessions (`claude --bg`) are listed under the session with a terminal in the same repository, worktrees included, behind a ☰ button, in the floating window too. A reply to an idle one is sent through `claude attach` (macOS, Linux). That session's page draws them in one tree, left to right: the session, its background sessions, and the subagents of each. A card that can be answered has a Reply button; permission prompts and questions show at once. One that is sent back to work after finishing, as in a loop, shows which round it is in.
+- **History**: every past Claude Code session on this computer, by the day it was last active, with its folder, model, tokens, tool calls and
+  subagents. Search it or pick a project. Running sessions are left out; they are in the sidebar.
 - **Memory**: if your agents keep notes in an Obsidian vault, the notes and their links as a graph, for all projects or one. Pick a session
   to see which notes it read or changed (Claude Code only). An agent's page shows only the notes it used. Decisions, log entries and lessons
   each have their own color. Click a note to read it or

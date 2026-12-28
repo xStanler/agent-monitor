@@ -332,7 +332,7 @@ class History {
       days: [...dayMap].map(([key, v]) => ({ key, ...v })),
       dayTotals: Object.fromEntries([...allDays].filter(([, t]) => t > 0)),   // every day ever, for combining computers
       projects: [...projects.values()].sort((a, b) => b.lastActive - a.lastActive),
-      sessions: all.sort((a, b) => b.end - a.end).slice(0, 50),
+      sessions: all.sort((a, b) => b.end - a.end),
       tools: [...tools.values()].sort((a, b) => b.calls - a.calls).slice(0, 15),
       waits: { totalWaitMs: waitTotal, longestWaitMs: waitLongest, count: waitCount },
     };
