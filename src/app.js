@@ -20,7 +20,7 @@ function reveal(sid) {
   if (lead) openTeams.add(lead);
 }
 let taskOpen = false;
-let memoryPage = false;            // the Memory page is open instead of Home
+let openPage = '';                 // '' (Home, or the selected agent), 'memory' or 'history'
 let flashId = null, flashUntil = 0;
 
 const NEEDS = new Set(['permission', 'question', 'input', 'asked']);
@@ -111,8 +111,9 @@ function subNode(s, a, depth = 1) {
 }
 function renderTree() {
   const scroll = treeEl.scrollTop;
-  setHtml(treeEl, `<button class="node home first${sel || memoryPage ? '' : ' sel'}" data-home type="button">Home</button>
-    <button class="node home${memoryPage ? ' sel' : ''}" data-memory type="button">Memory</button>` + (state.sessions.length
+  setHtml(treeEl, `<button class="node home${sel || openPage ? '' : ' sel'}" data-home type="button">Home</button>
+    <button class="node home${openPage === 'history' ? ' sel' : ''}" data-history type="button">History</button>
+    <button class="node home last${openPage === 'memory' ? ' sel' : ''}" data-memory type="button">Memory</button>` + (state.sessions.length
     ? state.sessions.filter((s) => !s.lead).map(sessionNode).join('')
     : '<div class="empty-tree">No agents are running. Start one in a terminal, or press New session.</div>'));
   for (const i of treeEl.querySelectorAll('.bar i[data-w]')) i.style.width = i.dataset.w + '%';
@@ -136,6 +137,7 @@ treeEl.addEventListener('click', (e) => {
     return;
   }
   if (e.target.closest('[data-home]')) { goHome(); return; }
+  if (e.target.closest('[data-history]')) { goHistory(); return; }
   if (e.target.closest('[data-memory]')) { goMemory(); return; }
   const n = e.target.closest('.node');
   if (!n) return;
@@ -150,7 +152,7 @@ treeEl.addEventListener('click', (e) => {
 function select(sid, aid) {
   reveal(sid);
   sel = { sid, aid: aid || null };
-  memoryPage = false;
+  openPage = '';
   taskOpen = false;
   detail = null;
   detailEl.scrollTop = 0;
@@ -166,7 +168,7 @@ treeEl.addEventListener('contextmenu', (e) => {
 
 function goHome() {
   sel = null;
-  memoryPage = false;
+  openPage = '';
   detail = null;
   detailEl.scrollTop = 0;
   renderTree();
@@ -189,13 +191,14 @@ async function refreshDetail() {
 
 function renderDetail() {
   const scroll = detailEl.scrollTop;
-  const page = memoryPage ? ['', '']
+  const page = openPage ? ['', '']
     : !sel ? [overviewHtml(), '']
     : detail ? detailHtml(detail)
     : [sessionGone() ? '<p class="ov-sub">This agent is no longer running</p>' : '', ''];
   window.Answer.draw(topEl, page[0]);
   renderGraph();
   renderMemory();
+  renderSessions();
   window.Answer.draw(bottomEl, page[1]);
   for (const i of detailEl.querySelectorAll('[data-w]')) i.style.width = i.dataset.w + '%';
   for (const i of detailEl.querySelectorAll('[data-h]')) i.style.height = i.dataset.h + '%';
@@ -213,7 +216,10 @@ graphSec.innerHTML = '<h2>Working now</h2><p class="ov-sub">No subagents running
 const memSec = document.createElement('section');
 memSec.className = 'block memory';
 memSec.hidden = true;
-detailEl.replaceChildren(topEl, graphSec, memSec, bottomEl);
+const pastSec = document.createElement('section');
+pastSec.className = 'past';
+pastSec.hidden = true;
+detailEl.replaceChildren(topEl, graphSec, memSec, pastSec, bottomEl);
 const [graphTitle, noSubs] = graphSec.children;
 const orgEl = document.createElement('div');   // the tree of sessions and subagents (org.js)
 orgEl.className = 'org';
@@ -259,7 +265,7 @@ let mScope = '', mPicture = '', mData = null, mNote = null, mProject = '', mSess
 function goMemory(project = '', sid = '') {
   sel = null;
   detail = null;
-  memoryPage = true;
+  openPage = 'memory';
   mProject = project;
   mSession = sid;
   detailEl.scrollTop = 0;
@@ -267,21 +273,21 @@ function goMemory(project = '', sid = '') {
   renderDetail();
 }
 function renderMemory() {
-  const s = !memoryPage && sel && !sel.aid && detail && state?.sessions.find((x) => x.id === sel.sid);
-  const scope = memoryPage ? JSON.stringify([mProject, mSession]) : s && !s.remote ? s.id : '';
+  const s = !openPage && sel && !sel.aid && detail && state?.sessions.find((x) => x.id === sel.sid);
+  const scope = openPage === 'memory' ? JSON.stringify([mProject, mSession]) : s && !s.remote ? s.id : '';
   if (scope !== mScope) {
-    const picture = memoryPage ? 'page ' + mProject : scope;    // the same notes keep their places when only the session changes
+    const picture = openPage === 'memory' ? 'page ' + mProject : scope;    // the same notes keep their places when only the session changes
     if (picture !== mPicture) { mGraph.reset(); mData = null; closeNote(); }
     mPicture = picture;
     mScope = scope;
     mAt = 0;
   }
-  memSec.classList.toggle('page', memoryPage);
+  memSec.classList.toggle('page', openPage === 'memory');
   if (!scope) { memSec.hidden = true; return; }
   if (Date.now() - mAt > 4000 && !mBusy) {
     mBusy = true;
     mAt = Date.now();
-    api.getMemory(memoryPage ? { page: true, project: mProject, sid: mSession } : { sid: s.id })
+    api.getMemory(openPage === 'memory' ? { page: true, project: mProject, sid: mSession } : { sid: s.id })
       .then((d) => { if (mScope === scope) { mData = d; paintMemory(); } }, () => { })
       .finally(() => { mBusy = false; if (mScope !== scope) renderMemory(); });
   }
@@ -289,19 +295,19 @@ function renderMemory() {
 }
 function paintMemory() {
   const d = mData;
-  memSec.hidden = !d || (!memoryPage && !d.root);
+  memSec.hidden = !d || (openPage !== 'memory' && !d.root);
   if (memSec.hidden) return;
-  const sid = memoryPage ? mSession : sel?.sid;
+  const sid = openPage === 'memory' ? mSession : sel?.sid;
   const used = d.read || d.changed ? `${d.read} read and ${d.changed} changed by this session` : '';
   const older = d.older ? `${count(d.older)} older ${d.older === 1 ? 'entry' : 'entries'} not shown` : '';
   mem('m-sum').textContent = !d.root ? (d.missing ? `The folder ${d.missing} was not found. Choose another in Settings.` : 'No memory vault was found. Choose its folder in Settings.')
-    : (memoryPage ? [`${plural(d.notes, 'note')} in ${plural(d.projects.length, 'project')}`, sid ? used || 'this session used none' : '', older, d.root]
+    : (openPage === 'memory' ? [`${plural(d.notes, 'note')} in ${plural(d.projects.length, 'project')}`, sid ? used || 'this session used none' : '', older, d.root]
       : [d.project || 'No project in the vault covers this folder', used || 'this session used no memory', older]).filter(Boolean).join(' · ');
-  mem('m-more').hidden = memoryPage;
-  mem('m-pickers').hidden = !memoryPage || !d.root;
+  mem('m-more').hidden = openPage === 'memory';
+  mem('m-pickers').hidden = openPage !== 'memory' || !d.root;
   const some = !!d.nodes?.length;
   mem('m-body').hidden = mem('m-legend').hidden = !some;
-  if (memoryPage && d.root) {
+  if (openPage === 'memory' && d.root) {
     window.UI.setHtml(mem('m-project'), '<option value="">All projects</option>' + d.projects.map((p) => `<option>${esc(p.name)}</option>`).join(''));
     window.UI.setHtml(mem('m-session'), '<option value="">Any session</option>' + d.sessions.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.live ? '' : ' (ended)'}</option>`).join(''));
     mem('m-project').value = mProject;
@@ -336,7 +342,7 @@ async function pickNote(id) {
   const about = [window.Memory.KINDS[n.kind], n.kind !== 'project' && n.project, date && dateFmt(dayTs(date), { day: 'numeric', month: 'short', year: 'numeric' }), used && `${used} by this session`];
   mem('m-note').innerHTML = `<h3>${esc(n.title)}</h3><div class="m-kind ${n.kind}">${esc(about.filter(Boolean).join(' · '))}</div>
     <div class="m-text">${window.Memory.noteHtml(n.text) || '<p>This note is empty</p>'}</div>
-    <div class="m-acts"><button class="btn" data-open type="button">Open in Obsidian</button>${memoryPage && n.kind === 'project' && n.project !== mProject ? '<button class="btn" data-enter type="button">Show only this project</button>' : ''}<button class="btn ghost" data-close type="button">Close</button></div>`;
+    <div class="m-acts"><button class="btn" data-open type="button">Open in Obsidian</button>${openPage === 'memory' && n.kind === 'project' && n.project !== mProject ? '<button class="btn" data-enter type="button">Show only this project</button>' : ''}<button class="btn ghost" data-close type="button">Close</button></div>`;
   mem('m-note').dataset.project = n.project;
   mem('m-note').hidden = false;
   mem('m-body').classList.add('open');
@@ -591,9 +597,78 @@ function allTimeHtml(h, combined) {
     </div>`;
 }
 
+// ---------- history: every session that has ended (running ones are in the sidebar) ----------
+const PAST_STEP = 100;
+pastSec.innerHTML = `<h1 class="ov-title">History</h1><p class="ov-sub" id="past-sum"></p>
+  <div class="m-pickers"><input id="past-search" type="search" placeholder="Search by title or folder" aria-label="Search sessions" spellcheck="false">
+  <label>Project <select id="past-project"></select></label></div><div id="past-list"></div>`;
+let pastLimit = PAST_STEP;
+function goHistory() {
+  sel = null;
+  detail = null;
+  openPage = 'history';
+  pastLimit = PAST_STEP;
+  detailEl.scrollTop = 0;
+  renderTree();
+  renderDetail();
+  setTimeout(renderSessions);   // setHtml holds back until the click is over
+}
+function renderSessions() {
+  pastSec.hidden = openPage !== 'history';
+  if (pastSec.hidden) return;
+  const live = new Set(state?.sessions.map((x) => x.id));
+  const all = history?.sessions.filter((x) => !live.has(x.sessionId));
+  const project = $('past-project');
+  const chosen = project.value;
+  const names = [...new Set((all || []).map((x) => x.project).filter(Boolean))].sort((a, b) => shortPath(a).localeCompare(shortPath(b)));
+  if (window.UI.setHtml(project, '<option value="">All projects</option>' + names.map((p) => `<option value="${esc(p)}" title="${esc(p)}">${esc(shortPath(p))}</option>`).join(''))) {
+    project.value = names.includes(chosen) ? chosen : '';
+  }
+  const words = $('past-search').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = (all || []).filter((x) => {
+    if (project.value && x.project !== project.value) return false;
+    const text = `${x.title} ${x.project || ''} ${x.sessionId}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+  const filtered = words.length || project.value;
+  $('past-sum').textContent = !all ? 'Reading past sessions'
+    : `${filtered ? `${count(found.length)} of ` : ''}${plural(all.length, 'past session')} · Claude Code on this computer, newest first`;
+  window.UI.setHtml($('past-list'), !all ? '' : !found.length
+    ? `<p class="ov-sub">${filtered ? 'No session matches' : 'No past sessions yet'}</p>`
+    : pastHtml(found.slice(0, pastLimit)) + (found.length > pastLimit ? `<button class="btn" data-past-more type="button">Show ${count(Math.min(PAST_STEP, found.length - pastLimit))} more</button>` : ''));
+}
+// Made once: creating them for every row makes the list slow to build.
+const [pastTime, pastDate, pastDay] = [{ hour: '2-digit', minute: '2-digit' }, { day: 'numeric', month: 'short', year: 'numeric' },
+  { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }].map((o) => new Intl.DateTimeFormat('en-GB', o));
+// Grouped by the day a session was last active. Only fixed times, so the list is not redrawn every second.
+function pastHtml(list) {
+  const full = (ts) => `${pastDate.format(ts)}, ${pastTime.format(ts)}`;
+  const days = new Map();
+  for (const x of list) {
+    const day = pastDay.format(x.end);
+    if (!days.has(day)) days.set(day, []);
+    days.get(day).push(x);
+  }
+  const row = (x) => {
+    const tip = [x.title, x.project, `Started ${full(x.start)}`, `Last active ${full(x.end)}`].filter(Boolean).join('\n');
+    const under = [x.project && shortPath(x.project), model(x.model)].filter(Boolean).join(' · ');
+    return `<li title="${esc(tip)}"><span class="num when">${pastTime.format(x.end)}</span>
+      <span class="nm">${esc(x.title)}<div class="sub">${esc(under)}</div></span>
+      <span class="num">${tokens(x.tokens.total)}</span><span class="num">${count(x.toolCalls)}</span><span class="num">${count(x.subagents)}</span></li>`;
+  };
+  return [...days].map(([day, xs]) => `<section class="block"><ul class="list-rows"><li class="hd"><h2>${esc(day)}</h2><span>Tokens</span><span>Tools</span><span>Subagents</span></li>${xs.map(row).join('')}</ul></section>`).join('');
+}
+const refilter = () => { pastLimit = PAST_STEP; renderSessions(); };
+$('past-search').addEventListener('input', refilter);
+$('past-search').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.value) e.stopPropagation(); });   // clears the field first
+$('past-project').addEventListener('change', refilter);
+pastSec.addEventListener('click', (e) => {
+  if (e.target.closest('[data-past-more]')) { pastLimit += PAST_STEP; setTimeout(renderSessions); }
+});
+
 // ---------- focus from the floating window ----------
 function focusSession(id) {
-  memoryPage = false;
+  openPage = '';
   sel = { sid: id, aid: null };
   detail = null;
   reveal(id);
@@ -654,7 +729,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!drawer.hidden) drawer.hidden = true;
   else if (mNote) closeNote();
-  else if (sel || memoryPage) goHome();
+  else if (sel || openPage) goHome();
 });
 
 // ---------- wiring ----------

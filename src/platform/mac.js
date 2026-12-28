@@ -60,17 +60,28 @@ async function ghosttyMatches(cwd) {
   return out.split('\n').map((l) => l.split('\t')).filter((p) => p.length >= 3 && norm(p[1]) === norm(cwd)).map((p) => ({ id: p[0], name: p[2] }));
 }
 // Claude Code's window title starts with its status mark or says "Claude".
-const looksLikeClaude = (title) => /claude|^[\u2733\u2736\u273b\u273d\u2722\u2810\u2802\u00b7*]/i.test(title);
+const looksLikeClaude = (title) => /claude|^[\u2733\u2736\u273b\u273d\u2722\u2810\u2802\u00b7*\u25d0-\u25d3]/i.test(title);
+const bareTitle = (t) => String(t || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+/** Of the terminals in the session's folder, the one that shows it: by its name in the title, else the only one with Claude. */
+function pickTerminal(hits, name) {
+  if (hits.length < 2) return hits[0] || null;
+  const want = bareTitle(name);
+  const named = want ? hits.filter((h) => bareTitle(h.name) === want) : [];
+  if (named.length) return named.length === 1 ? named[0] : null;
+  const claude = hits.filter((h) => looksLikeClaude(h.name));
+  return claude.length === 1 ? claude[0] : null;
+}
 
 /** Brings the app (and where possible the exact tab) forward. */
-async function focus({ app, tty, cwd }) {
+async function focus({ app, tty, cwd, name }) {
   if (!app) return { ok: false, method: 'none', message: "Couldn't find the terminal app" };
   let detail = '';
   if (app.kind === 'terminal' && tty && await osa(TERMINAL_FOCUS, [tty]) === 'ok') return { ok: true, method: 'terminal-tab', message: 'Opened the tab in Terminal', host: app.name };
   if (app.kind === 'iterm2' && tty && await osa(ITERM_FOCUS, [tty]) === 'ok') return { ok: true, method: 'iterm2-tab', message: 'Opened the tab in iTerm2', host: app.name };
   if (app.kind === 'ghostty') {
     const hits = await ghosttyMatches(cwd);
-    if (hits && hits.length === 1 && await osa(GHOSTTY_FOCUS, [hits[0].id]) === 'ok') return { ok: true, method: 'ghostty-terminal', message: 'Opened the terminal in Ghostty', host: app.name };
+    const hit = hits && pickTerminal(hits, name);
+    if (hit && await osa(GHOSTTY_FOCUS, [hit.id]) === 'ok') return { ok: true, method: 'ghostty-terminal', message: 'Opened the terminal in Ghostty', host: app.name };
     detail = hits === null ? ' (Ghostty scripting is off or older than 1.3)' : hits.length > 1 ? ' (several terminals share this folder)' : '';
   }
   const r = await run('open', [app.path], { timeout: 5000 });
@@ -120,5 +131,5 @@ async function notch() {
   } catch { return null; }
 }
 
-module.exports = { appOf, focus, send, notch, looksLikeClaude, norm, APPS,
+module.exports = { appOf, focus, send, notch, looksLikeClaude, pickTerminal, norm, APPS,
   SCRIPTS: { terminal: [TERMINAL_FOCUS, TERMINAL_SEND], iterm2: [ITERM_FOCUS, ITERM_SEND], ghostty: [GHOSTTY_LIST, GHOSTTY_FOCUS, GHOSTTY_SEND] } };
