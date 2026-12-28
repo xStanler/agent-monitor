@@ -10,6 +10,10 @@ Agent Monitor is a free, open source desktop app for people who run AI coding ag
 
 Start Agent Monitor while Claude Code runs in any terminal. Every session and subagent appears by itself, with its current tool, model, context use and tokens. Nothing has to be set up for that.
 
+## Can I look up past Claude Code sessions?
+
+Yes. The History page lists every past session on this computer by day, with its folder, model, tokens, tool calls and subagents. You can search it or show one project.
+
 ## Can I approve permission prompts without opening the terminal?
 
 Yes, for Claude Code, Codex and OpenCode. Press Connect once, and their permission prompts appear in the window with the full command. You can allow or deny there, or leave it for the terminal. Prompts from Gemini CLI and Copilot CLI are shown too, and answered in their terminal.
@@ -20,7 +24,7 @@ Claude Code, Codex, Gemini CLI, Antigravity, Copilot CLI, OpenCode, Cursor CLI, 
 
 ## Does it send my code or prompts anywhere?
 
-No. It reads files and the list of running programs on your own computer, and connected agents report only to the app there. It has no account and no tracking.
+No. Your code and prompts stay on your computer, and there is no account and no tracking. The app's only internet requests go to Anthropic, with the sign-in Claude Code keeps: your list of cloud sessions and your plan limits. You can turn both off in Settings.
 
 ## What does it cost?
 
