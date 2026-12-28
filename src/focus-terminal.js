@@ -62,7 +62,7 @@ async function focusPosix({ pid, name, cwd, dryRun }) {
     if (mac) {
       const app = platform.appOf(host);
       if (dryRun) return { ok: !!app, method: 'dry-run', message: app ? 'Would open ' + app.name : "Couldn't find the terminal app", host: app && app.name, chain: names, tab: ttyPath(chain[0]) };
-      const r = await platform.focus({ app, tty: pane ? null : ttyPath(chain[0]), cwd });
+      const r = await platform.focus({ app, tty: pane ? null : ttyPath(chain[0]), cwd, name });
       return { ...r, message: note + r.message, chain: names };
     }
     if (dryRun) return { ok: true, method: 'dry-run', message: 'Would raise the X11 window', chain: names };

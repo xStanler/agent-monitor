@@ -34,7 +34,8 @@ Not automated there: anything behind a permission dialog. Test with version 1.3.
 - [ ] Main window, floating window and menu bar icon appear. The icon changes when an agent needs you, in light and dark menu bars.
 - [ ] `claude` in Ghostty shows up within a few seconds, and is gone soon after it exits.
 - [ ] Click an agent: the right Ghostty window or tab comes to the front. Try two windows, two tabs, and two sessions in the same folder.
-      Ghostty 1.3 or newer is needed. It tells terminals apart only by folder, so with two in the same folder the app can only open Ghostty itself.
+      Ghostty 1.3 or newer is needed. It tells terminals apart only by folder and title. With several in the same folder the app picks the one titled with the session's name;
+      if two have the same title it can only open Ghostty itself.
 - [ ] Connect Claude Code, start it again, then Allow, Deny and answer a question from the app. Leave one prompt unanswered: it must return to the terminal.
 - [ ] Reply to Claude when it ends with a question. The text must arrive in the right terminal, with Polish letters, quotes and several lines intact.
 - [ ] New session opens in Ghostty with the first message. Also try Terminal and iTerm2 from Settings.
